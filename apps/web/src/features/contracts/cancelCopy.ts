@@ -12,6 +12,8 @@ export interface CancelCopy {
   confirm: string | null;
 }
 
+// Texto extra sobre a desistência do freelancer: quantas ele tem em 60 dias e o que acontece
+// com o perfil. Devolve '' quando não é desistência do freelancer.
 function dropoutCopy(t: CancelTerms, zone: string | null | undefined): string {
   const d = t.dropout;
   if (!d || t.by !== 'freelancer') return '';

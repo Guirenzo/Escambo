@@ -73,6 +73,8 @@ const expiryFromNow = (): Date =>
   new Date(Math.floor((Date.now() + env.EMAIL_VERIFY_TTL_HOURS * 3_600_000) / 1000) * 1000);
 
 export const contactService = {
+  // GET /auth/contact: o contato da conta logada (e-mail, telefone, troca de e-mail pendente) e
+  // como ela entra (tem senha? tem Google?). 404 se a conta não existe.
   async get(userId: number): Promise<AccountContact> {
     const [contact, pending] = await Promise.all([
       authRepository.findContact(userId),
@@ -103,6 +105,7 @@ export const contactService = {
     input: ChangeEmailInput,
     ctx: RequestContext,
   ): Promise<PendingEmailChange> {
+    // 1. Confere a senha atual, se não é admin e se o e-mail novo é diferente do atual.
     const user = await authRepository.findById(userId);
     if (!user) throw new HttpError(404, 'Usuário não encontrado', 'user_not_found');
     const ok =
@@ -115,6 +118,7 @@ export const contactService = {
       throw new HttpError(400, 'Este já é o e-mail da sua conta', 'same_email');
     }
 
+    // 2. E-mail de outra conta ou reservado a admin fica "bloqueado": grava o pedido, sem link.
     const owner = await authRepository.findByEmail(newEmail);
     const blocked =
       owner && owner.id !== userId
@@ -122,6 +126,7 @@ export const contactService = {
         : isAdminEmail(newEmail)
           ? 'admin_reserved'
           : null;
+    // 3. Gera o token do link e grava o pedido (só o hash). null = já fez 5 em 24 horas: 429.
     const token = generateRefreshToken();
     const expiresAt = expiryFromNow();
     const requestId = await emailChangeRepository.create({
@@ -139,6 +144,7 @@ export const contactService = {
       );
     }
 
+    // 4. Auditoria e e-mails: o link vai ao endereço novo (se não bloqueado); o aviso, ao atual.
     void auditService.log({
       userId,
       action: 'email_change_requested',
@@ -197,12 +203,14 @@ export const contactService = {
     ctx: RequestContext,
     requesterId: number | undefined,
   ): Promise<ConfirmEmailChangeResponse> {
+    // 1. Troca o e-mail no banco pelo hash do token, rechecando a conta (assertCanConfirm).
     const result = await emailChangeRepository.confirm(hashToken(token), assertCanConfirm);
     if (result.kind === 'invalid') {
       throw new HttpError(400, 'Link inválido ou vencido', 'invalid_token');
     }
     if (result.kind === 'taken') throw new HttpError(409, UNAVAILABLE_MESSAGE, 'email_unavailable');
 
+    // 2. Registra na auditoria (e-mails mascarados) e avisa o endereço antigo.
     const userAgent = userAgentOf(ctx.userAgent);
     void auditService.log({
       userId: result.userId,
@@ -230,6 +238,7 @@ export const contactService = {
       },
     });
 
+    // 3. Quem abriu o link logado nesta mesma conta ganha uma sessão nova; senão, session = null.
     let session: ConfirmEmailChangeResponse['session'] = null;
     if (requesterId === result.userId) {
       const user = await authRepository.findById(result.userId);

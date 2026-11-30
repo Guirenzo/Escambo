@@ -26,6 +26,8 @@ export function MyServices({ onBoost }: { onBoost: (s: Service) => void }) {
   const gate = useVerifiedEmailGate();
   const togglingId = update.isPending && !editing ? update.variables?.id : undefined;
 
+  // Botão pausar/reativar do card: inverte isActive com PATCH /api/services/:id (useUpdateService)
+  // e avisa num toast o que mudou (saiu da busca ou voltou para ela).
   async function toggle(s: Service): Promise<void> {
     try {
       await update.mutateAsync({ id: s.id, body: { isActive: !s.isActive } });
@@ -39,6 +41,8 @@ export function MyServices({ onBoost }: { onBoost: (s: Service) => void }) {
     }
   }
 
+  // "Salvar alterações" do modal de edição: manda os campos com PATCH /api/services/:id e, dando
+  // certo, fecha o modal. Erro vira toast e o modal fica aberto.
   async function save(id: number, body: ServiceFormBody): Promise<void> {
     try {
       await update.mutateAsync({ id, body });

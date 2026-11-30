@@ -119,9 +119,11 @@ function contentMessage(r: AdminReportActionResult, group: AdminReportGroup): st
     : base;
 }
 
+// Denúncia sobre texto (avaliação ou mensagem): o botão é "Remover avaliação/mensagem".
 const isContent = (g: AdminReportGroup): boolean =>
   g.targetType === 'review' || g.targetType === 'message';
 
+// Denúncia sobre imagem (foto de perfil ou do portfólio) com endereço: o botão é "Remover imagem".
 const isImage = (g: AdminReportGroup): boolean =>
   (g.targetType === 'avatar' || g.targetType === 'portfolio_item') && Boolean(g.imageUrl);
 
@@ -164,11 +166,14 @@ export function ReportsSection() {
   } | null>(null);
   const [note, setNote] = useState('');
 
+  // Botões de ação da linha: limpa a nota e abre o modal de decisão daquele grupo de denúncias.
   function open(group: AdminReportGroup, action: AdminReportAction): void {
     setNote('');
     setDeciding({ group, action });
   }
 
+  // Envio do modal: useAdminReportAction faz POST /api/admin/reports/:id/:acao com a nota.
+  // O aviso de sucesso muda conforme a ação (remover imagem, remover texto, dispensar, resolver).
   async function confirm(e: FormEvent): Promise<void> {
     e.preventDefault();
     if (!deciding) return;

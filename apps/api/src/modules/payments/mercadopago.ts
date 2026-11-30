@@ -34,6 +34,7 @@ const TIMEOUT_MS = 10_000;
 
 /** Por que o Mercado Pago não respondeu o que precisávamos (vai para o log, sem dado pessoal). */
 export class MercadoPagoError extends Error {
+  // Guarda o motivo e o status HTTP (quando houve) e monta a mensagem "Mercado Pago: <motivo>".
   constructor(
     public readonly reason: 'unreachable' | 'rejected' | 'invalid_response',
     public readonly status?: number,
@@ -43,6 +44,7 @@ export class MercadoPagoError extends Error {
   }
 }
 
+// O fetch de verdade do Node; os testes trocam por um falso (fetchImpl).
 const realFetch: typeof fetch = (input, init) => fetch(input, init);
 let fetchImpl: typeof fetch = realFetch;
 
@@ -51,6 +53,7 @@ export function setMercadoPagoFetchForTests(impl: typeof fetch | null): void {
   fetchImpl = impl ?? realFetch;
 }
 
+// Endereço base da API do Mercado Pago (MERCADOPAGO_API_URL), sem a barra no fim.
 const baseUrl = (): string => trimEndChar(env.MERCADOPAGO_API_URL, '/');
 
 /** O endereço que o Mercado Pago chama quando um pagamento muda (o mesmo domínio do app). */

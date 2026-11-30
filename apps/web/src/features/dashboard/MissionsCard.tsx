@@ -50,11 +50,14 @@ export function MissionsCard() {
   const { data, refetch } = missions;
   const [now, setNow] = useState(Date.now);
 
+  // Relógio do cartão: atualiza `now` a cada minuto, para o "Expira em" andar sozinho.
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(timer);
   }, []);
 
+  // Marca um timer para o fim de período mais próximo. Nessa hora, atualiza o relógio e busca as
+  // missões de novo (GET /api/gamification/me/missions), porque o progresso recomeça.
   useEffect(() => {
     const ends = (data ?? [])
       .map(periodEnd)

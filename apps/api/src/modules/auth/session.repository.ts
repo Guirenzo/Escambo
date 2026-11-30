@@ -11,6 +11,8 @@ export interface SessionRow extends RowDataPacket {
 
 /** Acesso a dados de `user_sessions` (refresh tokens ativos). */
 export const sessionRepository = {
+  // Grava uma sessão nova (login, refresh, troca de senha): conta, hash do refresh token,
+  // validade, IP e navegador. Quem chama é o issueSession do authService.
   async create(data: {
     userId: number;
     tokenHash: string;

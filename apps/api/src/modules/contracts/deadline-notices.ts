@@ -46,12 +46,15 @@ export interface WorkFacts {
   requestsLeft: number;
 }
 
+// O que quem entrega deve fazer agora, em texto: entregar (ou os marcos que faltam) e,
+// se ainda cabe, pedir a extensão.
 function action(w: WorkFacts): string {
   const ask = w.requestsLeft > 0 ? ' ou peça a extensão' : '';
   if (w.byMilestones) return `entregue ${milestoneList(w.missing)}${ask}`;
   return w.requestsLeft > 0 ? 'entregue ou peça a extensão' : 'registre a entrega';
 }
 
+// Frase final sobre pedidos de extensão restantes: um, nenhum, ou nada a dizer.
 function requestsNote(left: number): string {
   if (left === 1) return ' Você ainda pode fazer mais um pedido.';
   if (left === 0) return ' Não há mais pedido de extensão.';
@@ -124,6 +127,7 @@ export function overdueClientNotice(f: OverdueFacts): DeadlineNotice {
 
 // ---------- Extensão de prazo (RN-028) ----------
 
+// Aviso ao cliente: o freelancer pediu mais prazo; diz até quando responder, a data e o motivo.
 export function extensionRequestedNotice(f: {
   contractId: number;
   title: string;
@@ -143,6 +147,7 @@ export function extensionRequestedNotice(f: {
   };
 }
 
+// Aviso ao freelancer: o cliente aceitou a extensão; diz o novo prazo e que não há outra.
 export function extensionAcceptedNotice(f: {
   contractId: number;
   title: string;
@@ -177,6 +182,8 @@ export interface DecisionFacts extends WorkFacts {
   mediationAt: string | null;
 }
 
+// Corpo do aviso depois de recusa ou expiração do pedido, conforme a fase do prazo
+// (grace, due ou future). lead vai no começo e tail antes da nota de pedidos restantes.
 function afterDecision(f: DecisionFacts, lead: string, tail = ''): string {
   const left = requestsNote(f.requestsLeft);
   if (f.phase === 'grace') {
@@ -238,6 +245,7 @@ export function extensionExpiredClientNotice(f: {
 
 // ---------- Disputa automática (RN-029, fase 2) ----------
 
+// Aviso às duas partes: a disputa abriu sozinha porque o prazo estourou sem entrega.
 export function autoDisputeNotice(f: {
   contractId: number;
   disputeId: number;
@@ -280,6 +288,7 @@ export function autoDisputeDescription(f: {
 
 // ---------- Marco atrasado (só marco nunca entregue) ----------
 
+// Os dois avisos de marco atrasado (freelancer e cliente), cada um com a data no seu fuso.
 export function milestoneOverdueNotices(f: {
   contractId: number;
   milestoneId: number;
@@ -312,6 +321,7 @@ export function milestoneOverdueNotices(f: {
 
 // ---------- Proposta, entrega e revisão ----------
 
+// Aviso ao freelancer de nova proposta: título, prazo de entrega e até quando responder.
 export function proposalNotice(f: {
   contractId: number;
   title: string;
@@ -334,6 +344,8 @@ export function proposalNotice(f: {
   };
 }
 
+// Os dois avisos da proposta (oferta 1) que expirou sem resposta do freelancer; em dinheiro,
+// o do cliente diz que a reserva voltou. Usado pelo offerExpiredNotices (offer-notices.ts).
 export function proposalExpiredNotices(f: {
   contractId: number;
   title: string;
@@ -370,6 +382,8 @@ interface DeliveryReviewFacts {
   disputeFrom?: string | null;
 }
 
+// Texto do que o cliente pode fazer com a entrega (aprovar, pedir revisão, abrir disputa) e até
+// quando; depois disso, aprovação automática. milestone troca "a entrega" por "o marco".
 function deliveredResponse(
   f: DeliveryReviewFacts & { approvalDue: string },
   milestone = false,
@@ -427,6 +441,7 @@ export function deliveredNotice(
   };
 }
 
+// Aviso ao cliente: um marco foi entregue; diz até quando responder e traz a mensagem inteira.
 export function milestoneDeliveredNotice(
   f: DeliveryReviewFacts & {
     contractId: number;
@@ -471,6 +486,7 @@ export function revisionNotice(f: {
   };
 }
 
+// Aviso ao freelancer: o cliente pediu revisão de um marco (qual revisão de quantas e a nota).
 export function milestoneRevisionNotice(f: {
   contractId: number;
   milestoneId: number;
@@ -492,6 +508,7 @@ export function milestoneRevisionNotice(f: {
   };
 }
 
+// Aviso ao cliente: o freelancer liberou mais uma revisão sem custo (na entrega ou num marco).
 export function revisionGrantedNotice(f: {
   contractId: number;
   title: string;

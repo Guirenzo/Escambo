@@ -23,6 +23,8 @@ export function Avatar({
   const stage = url && failed?.url === url ? failed.stage : 0;
   const src = !url ? null : stage === 0 ? thumb : stage === 1 ? url : null;
 
+  // Chamada quando a <img> não carrega. Se falhou a miniatura (e ela é outra URL), passa para o
+  // original (etapa 1); se falhou o original, vai para a etapa 2, que mostra a inicial.
   function onError(): void {
     if (!url) return;
     setFailed({ url, stage: stage === 0 && thumb !== url ? 1 : 2 });

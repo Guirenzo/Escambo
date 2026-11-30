@@ -109,6 +109,7 @@ export const createContractSchema = z
     d.milestones.forEach((m, i) => {
       if (!m.dueAt) return;
       const t = new Date(m.dueAt).getTime();
+      // Registra um erro de validação no campo dueAt deste marco (vira 422 com a mensagem).
       const issue = (message: string) =>
         ctx.addIssue({ code: 'custom', path: ['milestones', i, 'dueAt'], message });
       if (t <= nowMs()) issue(`O prazo do marco ${i + 1} precisa estar no futuro`);
@@ -187,6 +188,7 @@ export const counterOfferSchema = z
     d.milestones.forEach((m, i) => {
       if (!m.dueAt) return;
       const due = new Date(m.dueAt).getTime();
+      // Registra um erro de validação no campo dueAt deste marco (vira 422 com a mensagem).
       const issue = (message: string) =>
         ctx.addIssue({ code: 'custom', path: ['milestones', i, 'dueAt'], message });
       if (due <= now) issue(`O prazo do marco ${i + 1} precisa estar no futuro`);

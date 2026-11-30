@@ -12,16 +12,19 @@ interface State {
 export class ErrorBoundary extends Component<Props, State> {
   override state: State = { error: null };
 
+  // O React chama quando um filho quebra no render: guarda o erro, e o render troca de tela.
   static getDerivedStateFromError(error: Error): State {
     return { error };
   }
 
+  // Depois da quebra: escreve no console e relata à API (POST /api/client-errors).
   override componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error('Erro não tratado na UI', error, info.componentStack);
     // RNF-040: a tela quebrada chega à equipe (log, métrica e Sentry), não só ao console.
     reportClientError('render', error, info.componentStack);
   }
 
+  // Sem erro, mostra o app normal; com erro, o cartão "Algo deu errado" com o botão Recarregar.
   override render(): ReactNode {
     if (!this.state.error) return this.props.children;
     return (

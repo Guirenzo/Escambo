@@ -29,6 +29,8 @@ export interface MfaRow extends RowDataPacket {
  * requisições com o mesmo código, ao mesmo tempo, não saem as duas aceitas.
  */
 export const mfaRepository = {
+  // A linha 'totp' da conta (ativa ou pendente), com a coluna calculada `locked` (travada agora?).
+  // undefined se a conta nunca começou a 2FA.
   async findByUser(userId: number, now: Date): Promise<MfaRow | undefined> {
     const [rows] = await pool.query<MfaRow[]>(
       `SELECT id, user_id, secret, is_enabled, confirmed_at, recovery_codes, last_used_step,

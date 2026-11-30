@@ -44,6 +44,7 @@ interface MilestoneDraft {
   dueAt: string;
 }
 
+// Arredonda um valor para 2 casas (centavos). Usado na conta do que falta e na soma dos marcos.
 const round2 = (v: number): number => Math.round(v * 100) / 100;
 /** Centavo como a API arredonda a taxa (cancel-policy `money`): o 1e-6 segura o 0,005 do float. */
 const money = (v: number): number => Math.sign(v) * (Math.round(Math.abs(v) * 100 + 1e-6) / 100);
@@ -142,6 +143,7 @@ export function ContratarModal({
   // Em créditos os marcos são inteiros e somam os créditos da contratação (sem taxa).
   const isCredits = mode === 'credits';
   const msTarget = isCredits ? creditsNeeded : priceNum;
+  // Escreve um valor do jeito da forma de pagamento: "N cr" em créditos, R$ (brl) em dinheiro.
   const fmtAmount = (v: number): string => (isCredits ? `${Math.round(v)} cr` : brl(v));
   const msSum = round2(milestones.reduce((acc, m) => acc + (Number(m.amount) || 0), 0));
   // Prazos dos marcos (opcionais): em ordem e nunca depois do prazo da contratação
@@ -161,6 +163,7 @@ export function ContratarModal({
       Math.abs(msSum - msTarget) < 0.005 &&
       msDatesValid);
 
+  // Muda só os campos passados (título, valor ou prazo) do marco na posição i; os outros ficam.
   function setMilestone(i: number, patch: Partial<MilestoneDraft>): void {
     setMilestones((ms) => ms.map((m, k) => (k === i ? { ...m, ...patch } : m)));
   }

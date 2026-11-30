@@ -89,6 +89,7 @@ export const deliveryFilesRepository = {
   },
 };
 
+// Data em texto ISO para o JSON (ou null).
 const iso = (d: Date | null): string | null => (d ? new Date(d).toISOString() : null);
 
 /**

@@ -23,6 +23,7 @@ import { settingsService } from '../settings/settings.service';
 
 /** Arredonda em centavos, meio centavo para cima, sem cair no 28333.4999… do ponto flutuante. */
 const money = (v: number): number => Math.sign(v) * (Math.round(Math.abs(v) * 100 + 1e-6) / 100);
+// Formata o valor em reais para as mensagens (ex.: "R$ 50,00").
 const brl = (v: number): string =>
   v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -94,6 +95,8 @@ const tornaReceiverOf = (row: BarterRow): number | null =>
       ? row.receiver_id
       : row.proposer_id;
 
+// Converte a linha do banco no BarterAgreement da API: valores em número, origem de cada
+// valor (catálogo ou informado), a torna líquida (torna menos taxa) e o status.
 function toBarter(row: BarterRow): BarterAgreement {
   const torna = Number(row.cash_difference);
   const fee = Number(row.platform_fee);
@@ -125,12 +128,15 @@ function toBarter(row: BarterRow): BarterAgreement {
   };
 }
 
+// Lê a troca pelo id; se não existe, 404 barter_not_found.
 async function loadOr404(id: number): Promise<BarterRow> {
   const row = await barterRepository.findById(id);
   if (!row) throw new HttpError(404, 'Troca não encontrada', 'barter_not_found');
   return row;
 }
 
+// Monta o erro 402 de saldo insuficiente para reservar a torna, com o texto certo para
+// quem lê (você ou o proponente).
 const insufficient = (who: 'você' | 'o proponente', amount: number): HttpError =>
   new HttpError(
     402,
@@ -243,6 +249,7 @@ export const barterService = {
     return toBarter(await loadOr404(id));
   },
 
+  // As trocas em que o usuário é proponente ou receptor, uma página por vez.
   async listMine(uid: number, input: ListBartersInput): Promise<Paginated<BarterAgreement>> {
     const rows = await barterRepository.listForUser(
       uid,
@@ -252,6 +259,7 @@ export const barterService = {
     return { items: rows.map(toBarter), page: input.page, limit: input.limit };
   },
 
+  // Uma troca pelo id: 404 se não existe; 403 se o usuário não é nenhuma das partes.
   async getById(id: number, uid: number): Promise<BarterAgreement> {
     const row = await loadOr404(id);
     if (row.proposer_id !== uid && row.receiver_id !== uid) {
@@ -279,6 +287,7 @@ export const barterService = {
         ? { userId: row.cash_payer_id, amount: torna }
         : null;
 
+    // As duas contratações recíprocas: cada um é cliente do serviço que o outro entrega.
     const contractOffered = {
       ulid: ulid(),
       clientId: row.receiver_id, // recebe o serviço oferecido
@@ -326,6 +335,8 @@ export const barterService = {
       throw new HttpError(409, `Troca não está mais disponível (${row.status})`, 'invalid_status');
   },
 
+  // Cancela a troca a pedido de qualquer uma das partes, só enquanto ainda está proposta
+  // (senão, 409). Mesmo caminho da recusa no repository (setStatusFromProposed).
   async cancel(id: number, uid: number): Promise<void> {
     const row = await loadOr404(id);
     if (row.proposer_id !== uid && row.receiver_id !== uid) {

@@ -71,6 +71,7 @@ async function main(): Promise<void> {
   // A trava shuttingDown impede dois encerramentos ao mesmo tempo (ex.: SIGTERM e uma falha).
   // A ordem evita cortar uma transação no meio durante o deploy.
   let shuttingDown = false;
+  // Recebe o nome do sinal ou da falha; para os jobs e fecha métricas, Sentry, socket, HTTP, banco.
   async function shutdown(signal: string): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;

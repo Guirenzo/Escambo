@@ -137,6 +137,7 @@ export const gamificationRepository = {
     return rows[0];
   },
 
+  // Cria a linha de XP do usuário se não existir (INSERT IGNORE) e devolve o total e o nível.
   async getOrCreateXp(userId: number): Promise<XpRow> {
     await pool.query<ResultSetHeader>(`INSERT IGNORE INTO user_xp (user_id) VALUES (:userId)`, {
       userId,
@@ -188,6 +189,7 @@ export const gamificationRepository = {
     }
   },
 
+  // As badges que o usuário já ganhou (slug, nome e data), da mais recente para a mais antiga.
   async listBadges(userId: number): Promise<UserBadgeRow[]> {
     const [rows] = await pool.query<UserBadgeRow[]>(
       `SELECT b.slug, b.name, ub.awarded_at
@@ -199,6 +201,7 @@ export const gamificationRepository = {
     return rows;
   },
 
+  // O catálogo de badges ativas, com o XP de prêmio e o critério de cada uma.
   async listActiveBadges(): Promise<BadgeCatalogRow[]> {
     const [rows] = await pool.query<BadgeCatalogRow[]>(
       `SELECT id, slug, xp_reward, criteria FROM badges WHERE is_active = 1`,
@@ -206,6 +209,7 @@ export const gamificationRepository = {
     return rows;
   },
 
+  // Uma badge ativa pelo slug (ex.: 'first-deal'), ou undefined.
   async findBadgeBySlug(slug: string): Promise<BadgeCatalogRow | undefined> {
     const [rows] = await pool.query<BadgeCatalogRow[]>(
       `SELECT id, slug, xp_reward, criteria FROM badges WHERE slug = :slug AND is_active = 1 LIMIT 1`,
@@ -305,6 +309,7 @@ export const gamificationRepository = {
     return rows.map((r) => Number(r.user_id));
   },
 
+  // Os últimos `limit` lançamentos de XP do usuário (valor, motivo e data), do mais novo ao velho.
   async recentEvents(userId: number, limit: number): Promise<XpEventRow[]> {
     const [rows] = await pool.query<XpEventRow[]>(
       `SELECT amount, reason, created_at FROM xp_transactions
@@ -328,6 +333,7 @@ export const gamificationRepository = {
     return rows.map((r) => new Date(r.created_at));
   },
 
+  // Posição do usuário no ranking geral: 1 + quantos usuários do ranking têm mais XP que ele.
   async rankOf(userId: number): Promise<number> {
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT COUNT(*) + 1 AS rnk FROM user_xp ux
@@ -339,6 +345,7 @@ export const gamificationRepository = {
     return Number(rows[0]?.rnk ?? 1);
   },
 
+  // Ranking geral por XP (maior primeiro; empate pelo id), só contas do ranking, até `limit`.
   async leaderboard(limit: number): Promise<LeaderboardRow[]> {
     const [rows] = await pool.query<LeaderboardRow[]>(
       `SELECT u.ulid, pf.full_name AS name, ux.total_xp, ux.level, ux.level_name,

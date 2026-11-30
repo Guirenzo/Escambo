@@ -45,6 +45,8 @@ import { DepositModal } from '../wallet/DepositModal';
 import { categoryArt, useCategoryRoots } from '../services/categoryArt';
 import { packagesOf } from '../services/packages';
 
+// Recebe o status da troca e devolve a classe CSS da etiqueta: completed, accepted (aceita ou
+// ativa), cancelled (cancelada, recusada ou em disputa) ou pending para o resto.
 function pillClass(status: string): string {
   if (status === 'completed') return 'status-completed';
   if (status === 'accepted' || status === 'active') return 'status-accepted';
@@ -53,6 +55,7 @@ function pillClass(status: string): string {
   return 'status-pending';
 }
 
+// Arredonda para 2 casas (centavos), para as contas de torna e taxa não ficarem com resto.
 const round2 = (v: number): number => Math.round(v * 100) / 100;
 
 /**
@@ -132,6 +135,11 @@ function TradeSide({
   );
 }
 
+/**
+ * Tela "Trocas": explica como a troca funciona, abre o formulário de nova proposta (serviço por
+ * serviço, com a torna calculada na hora) e lista as trocas do usuário com aceitar, recusar e
+ * cancelar. Falta saldo para a torna? Abre o DepositModal (PIX) sem sair da tela.
+ */
 export function TrocasView() {
   usePageTitle('Trocas');
   const { user } = useAuth();
@@ -203,6 +211,8 @@ export function TrocasView() {
           ? `Você paga ${brl(diff)} de torna · reservado da sua carteira agora`
           : 'Troca equilibrada — sem torna nem taxa';
 
+  // Nome de um lado da troca: o título que veio, senão o do serviço na lista (ou "Serviço #id");
+  // sem serviço, a descrição da oferta.
   const svcLabel = (id: number | null, title: string | null, desc: string | null): string =>
     title ?? (id != null ? (serviceById.get(id)?.title ?? `Serviço #${id}`) : (desc ?? '—'));
 
@@ -213,6 +223,8 @@ export function TrocasView() {
     return categoryArt(service ? roots.get(service.categoryId)?.slug : null).Icon;
   };
 
+  // "Enviar proposta": manda a troca com os valores que a tela mostrou via useProposeBarter
+  // (POST /barters). Deu certo: avisa (e se a torna foi reservada) e limpa o formulário.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     if (!target) return;
@@ -244,6 +256,8 @@ export function TrocasView() {
     }
   }
 
+  // Botões Aceitar, Recusar e Cancelar de uma troca: chama useBarterAction
+  // (POST /barters/:id/accept|reject|cancel) e mostra o aviso de sucesso ou o erro da API.
   async function run(id: number, action: 'accept' | 'reject' | 'cancel'): Promise<void> {
     try {
       await act.mutateAsync({ id, action });

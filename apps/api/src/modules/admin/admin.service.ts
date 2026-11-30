@@ -25,6 +25,7 @@ import { adminRepository } from './admin.repository';
 import type { ResolveDisputeInput } from './admin.schema';
 
 export const adminService = {
+  // Disputas em aberto (open, under_review, awaiting_parties), já no formato da API.
   async listOpenDisputes(): Promise<Dispute[]> {
     return (await disputesFacade.listOpen()).map(toDispute);
   },
@@ -284,6 +285,8 @@ export const adminService = {
     return { sessionsRevoked };
   },
 
+  // Números do painel: busca os contadores no repository, passa por Number() os que podem vir
+  // como texto (somas DECIMAL) e devolve com nomes em camelCase.
   async getMetrics(): Promise<AdminMetrics> {
     const m = await adminRepository.metrics(clock.now());
     return {

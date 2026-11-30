@@ -21,6 +21,7 @@ export interface MetricsRow extends RowDataPacket {
 }
 
 export const adminRepository = {
+  // Troca o status da conta (active, suspended, banned) pelo ulid; false se não achou o usuário.
   async setUserStatus(ulid: string, status: string): Promise<boolean> {
     const [res] = await pool.query<ResultSetHeader>(
       `UPDATE users SET status = :status WHERE ulid = :ulid`,
@@ -29,6 +30,7 @@ export const adminRepository = {
     return res.affectedRows > 0;
   },
 
+  // Grava uma linha na trilha do admin (admin_actions): quem fez, o quê, em qual alvo e o motivo.
   async recordAction(
     adminId: number,
     action: string,

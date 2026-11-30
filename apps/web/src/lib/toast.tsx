@@ -18,9 +18,13 @@ interface Toast {
 }
 
 interface ToastApi {
+  // Mostra um aviso do tipo dado (sem tipo, info).
   push: (message: string, kind?: ToastKind) => void;
+  // Aviso de sucesso; sai sozinho.
   success: (message: string) => void;
+  // Aviso de erro; fica até a pessoa fechar.
   error: (message: string) => void;
+  // Aviso informativo; sai sozinho.
   info: (message: string) => void;
 }
 
@@ -80,11 +84,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setItems((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  // Adiciona um aviso com id único; passando de 5 na tela, o mais antigo sai.
   const push = useCallback((message: string, kind: ToastKind = 'info') => {
     const id = Date.now() + Math.random();
     setItems((prev) => [...prev, { id, kind, message }].slice(-MAX_TOASTS));
   }, []);
 
+  // O que o useToast entrega: push e os atalhos success, error e info.
   const api = useMemo<ToastApi>(
     () => ({
       push,
@@ -119,6 +125,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// Hook que as telas usam para mostrar avisos (toast.success, toast.error...).
+// Fora do ToastProvider dá erro.
 export function useToast(): ToastApi {
   const ctx = useContext(ToastContext);
   if (!ctx) throw new Error('useToast deve ser usado dentro de <ToastProvider>');

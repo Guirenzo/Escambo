@@ -15,6 +15,7 @@ import { RecoveryCodes } from './RecoveryCodes';
 /** Abaixo disto, o cartão avisa que é hora de gerar códigos novos. */
 const FEW_CODES = 3;
 
+// Pega o código do erro da API (ex.: 'wrong_password'), se houver, para decidir o que fazer.
 const codeOf = (er: unknown): unknown => (er as { code?: unknown } | null)?.code;
 
 /**
@@ -54,6 +55,8 @@ export function DoisFatoresCard() {
 
 type Step = 'idle' | 'password' | 'scan' | 'codes';
 
+// Corpo do cartão: conforme o passo, mostra a senha, o QR, os códigos de recuperação, ou o
+// resumo (desativada, com botão Ativar; ou ativa, com gerar códigos e desativar).
 function DoisFatores({ status: loaded }: { status: MfaStatus }) {
   const qc = useQueryClient();
   // Lida a cada render direto do cache: o que este cartão grava nele (ativou, desativou) vale já
@@ -78,6 +81,7 @@ function DoisFatores({ status: loaded }: { status: MfaStatus }) {
     setFocusBack(null);
   });
 
+  // Marca a situação da 2FA como velha, e o React Query relê da API (GET /auth/mfa).
   const refresh = (): void => void qc.invalidateQueries({ queryKey: qk.mfaStatus });
 
   /** Volta ao cartão; a situação é relida da API (outra aba pode ter mudado a 2FA). */
@@ -234,10 +238,13 @@ function PasswordStep({
   const passwordRef = useRef<HTMLInputElement>(null);
   const errorId = useId();
 
+  // Ao abrir o passo, o foco vai direto para o campo da senha.
   useEffect(() => {
     passwordRef.current?.focus();
   }, []);
 
+  // Clique em "Continuar": manda a senha para POST /auth/mfa/setup (api.mfaSetup) e, com o
+  // segredo novo, passa ao passo do QR. Senha errada mostra o erro no campo.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     setSaving(true);
@@ -325,12 +332,14 @@ function ScanStep({
     titleRef.current?.focus();
   }, []);
 
+  // Mostra o erro, marca o campo do código como inválido (se for culpa dele) e põe o foco nele.
   function fail(message: string, onField: boolean): void {
     setError(message);
     setInvalid(onField);
     codeRef.current?.focus();
   }
 
+  // Botão "Copiar chave": copia a chave secreta para a área de transferência.
   async function copySecret(): Promise<void> {
     try {
       await navigator.clipboard.writeText(setup.secret);
@@ -340,6 +349,8 @@ function ScanStep({
     }
   }
 
+  // Clique em "Confirmar": manda o primeiro código do app para POST /auth/mfa/enable
+  // (api.mfaEnable); deu certo, entrega os códigos de recuperação ao passo seguinte.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     const digits = normalizeTotp(code);
@@ -465,6 +476,7 @@ function ConfirmModal({
   const errorId = useId();
   const disabling = kind === 'disable';
 
+  // Mostra o erro, marca o campo culpado (senha ou código) e põe o foco nele.
   function fail(message: string, field: 'password' | 'code' | null): void {
     setError(message);
     setBadField(field);
@@ -472,6 +484,8 @@ function ConfirmModal({
     else codeRef.current?.focus();
   }
 
+  // Envio com senha e código: desativar chama POST /auth/mfa/disable; gerar códigos chama
+  // POST /auth/mfa/recovery-codes e mostra os códigos novos no próprio modal.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     const second = normalizeSecondFactor(code);
@@ -508,6 +522,7 @@ function ConfirmModal({
     }
   }
 
+  // Ids dos textos que o leitor de tela lê junto com o campo (a dica do código e o erro).
   const describedBy = (field: 'password' | 'code'): string | undefined =>
     [field === 'code' ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') ||
     undefined;

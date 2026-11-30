@@ -154,6 +154,7 @@ export const settingsService = {
     const v = await this.value(key);
     return typeof v === 'number' ? v : Number(v);
   },
+  // Liga/desliga: devolve true só quando o valor lido é exatamente o booleano true.
   async flag(key: SettingKey): Promise<boolean> {
     return (await this.value(key)) === true;
   },
@@ -197,12 +198,15 @@ export const settingsService = {
     returnAtCache = { value, at: now };
     return value;
   },
+  // As trocas (escambo) estão ligadas? Lê a chave barter_enabled.
   barterEnabled(): Promise<boolean> {
     return this.flag('barter_enabled');
   },
+  // Valor mínimo de um saque, em reais (chave min_withdrawal_amount).
   minWithdrawal(): Promise<number> {
     return this.number('min_withdrawal_amount');
   },
+  // Preço mínimo de um serviço, em reais (chave min_service_price).
   minServicePrice(): Promise<number> {
     return this.number('min_service_price');
   },

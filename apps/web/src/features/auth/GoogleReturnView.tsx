@@ -77,6 +77,9 @@ function CompleteSignup({
     forgetGoogleRole();
   }, []);
 
+  // Clique em "Criar conta": manda o passe do Google, o papel e o aceite para
+  // POST /api/auth/google/signup (via completeGoogleSignup), que abre a sessão.
+  // Passe vencido ou e-mail já usado volta para a tela de erro; outro erro fica no formulário.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     setSaving(true);
@@ -154,6 +157,9 @@ function CompleteSignup({
   );
 }
 
+// Tela /entrar/google: lê o código do endereço e chama loginWithGoogle
+// (POST /api/auth/google/exchange). Mostra "Entrando…", o passo da 2FA, o "Concluir cadastro"
+// ou o erro, conforme a resposta; com a sessão aberta, vai para o Início.
 export function GoogleReturnView() {
   const { user, loading, loginWithGoogle } = useAuth();
   const location = useLocation();
@@ -192,6 +198,7 @@ export function GoogleReturnView() {
   // Com a sessão aberta (direto, depois da 2FA ou do cadastro), vai para o Início.
   if (user) return <Navigate to="/" replace />;
 
+  // Passa a tela para o estado de erro com a mensagem recebida.
   const fail = (message: string): void => setPhase({ kind: 'error', message });
 
   return (

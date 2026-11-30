@@ -8,6 +8,8 @@ import { DIGEST_HOURS, digestHourLabel } from '../../lib/format';
 import { DEFAULT_TIMEZONE, TIMEZONE_OPTIONS, timezoneLabel } from '../../lib/timezones';
 import { useToast } from '../../lib/toast';
 
+// As 3 opções de frequência dos e-mails: valor, rótulo e a dica (hint), que recebe a hora do
+// resumo para montar o texto.
 const OPTIONS: { value: EmailFrequency; label: string; hint: (hour: string) => string }[] = [
   {
     value: 'instant',
@@ -44,6 +46,8 @@ export function EmailPreferencesCard() {
   const hour = user?.digestHour ?? 8;
   const zone = user?.timezone ?? DEFAULT_TIMEZONE;
 
+  // Grava só o que mudou em PUT /notifications/preferences (api.updateEmailPreference), relê o
+  // usuário logado e mostra a mensagem `done`. Conta só leitura não grava.
   async function save(change: UpdateEmailPreferenceRequest, done: string): Promise<void> {
     if (readOnly || saving) return;
     setSaving(true);
@@ -58,6 +62,7 @@ export function EmailPreferencesCard() {
     }
   }
 
+  // Clique numa opção de frequência (a cada evento, resumo diário ou só o essencial): salva.
   function choose(value: EmailFrequency): void {
     if (value === current) return;
     void save(
@@ -70,6 +75,7 @@ export function EmailPreferencesCard() {
     );
   }
 
+  // Troca da hora do resumo do dia na lista: salva a hora nova.
   function chooseHour(value: number): void {
     if (value === hour) return;
     void save(
@@ -78,6 +84,7 @@ export function EmailPreferencesCard() {
     );
   }
 
+  // Troca do fuso horário na lista: salva o fuso novo.
   function chooseZone(value: BrazilTimezone): void {
     if (value === zone) return;
     void save(

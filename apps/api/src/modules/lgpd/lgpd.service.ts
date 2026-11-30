@@ -38,9 +38,11 @@ interface RequestCtx {
   userAgent?: string | null;
 }
 
+// Formata um valor em reais (ex.: R$ 10,00) para a mensagem de exclusão bloqueada.
 const brl = (v: number): string =>
   v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
+// Converte a linha do banco no formato Consent da API (accepted vira boolean, data em ISO).
 function toConsent(r: ConsentRow): Consent {
   return {
     type: r.type as ConsentType,
@@ -50,6 +52,7 @@ function toConsent(r: ConsentRow): Consent {
   };
 }
 
+// Converte a linha de pedido de exclusão no formato da API (camelCase, datas em ISO).
 function toDeletion(r: DeletionRow): DataDeletionRequest {
   return {
     id: r.id,
@@ -61,6 +64,7 @@ function toDeletion(r: DeletionRow): DataDeletionRequest {
   };
 }
 
+// Versão do admin: o pedido mais quem é o titular e o que ainda o prende (contratações e saldo).
 function toAdminDeletion(r: AdminDeletionRow): AdminDeletionRequest {
   return {
     ...toDeletion(r),
@@ -74,9 +78,12 @@ function toAdminDeletion(r: AdminDeletionRow): AdminDeletionRequest {
   };
 }
 
+// Diz se a cópia de dados já passou da data de validade (expires_at).
 const isExpired = (r: ExportRow): boolean =>
   !!r.expires_at && new Date(r.expires_at).getTime() < Date.now();
 
+// Converte a linha de exportação no formato da API. Pronta e vencida aparece como 'expired', e o
+// link de download só vem enquanto ela pode ser baixada.
 function toExport(r: ExportRow): DataExportRequest {
   const expired = (r.status === 'ready' || r.status === 'downloaded') && isExpired(r);
   const status: ExportRequestStatus = expired ? 'expired' : (r.status as ExportRequestStatus);
@@ -137,6 +144,7 @@ export const lgpdService = {
     };
   },
 
+  /** Lista os consentimentos do usuário, do mais novo para o mais antigo. */
   async getConsents(userId: number): Promise<Consent[]> {
     return (await lgpdRepository.listConsents(userId)).map(toConsent);
   },
@@ -150,6 +158,7 @@ export const lgpdService = {
    */
   async requestDeletion(userId: number, reason: string | null): Promise<DataDeletionRequest> {
     const id = await lgpdRepository.withUserLock(userId, async (conn) => {
+      // 1. Já existe pedido pendente ou em análise? Recusa com 409.
       const active = await lgpdRepository.findActiveDeletion(userId, conn);
       if (active) {
         throw new HttpError(
@@ -158,6 +167,7 @@ export const lgpdService = {
           'deletion_already_requested',
         );
       }
+      // 2. Contratação aberta ou saldo na carteira bloqueiam; a mensagem diz o que falta resolver.
       const b = await lgpdRepository.deletionBlockers(userId, conn);
       if (b.activeContracts > 0 || b.balance > 0 || b.balancePending > 0) {
         const parts: string[] = [];
@@ -173,6 +183,7 @@ export const lgpdService = {
           'deletion_blocked',
         );
       }
+      // 3. Tudo certo: cria o pedido como 'pending' e devolve o id.
       return lgpdRepository.createDeletion(userId, reason, conn);
     });
     return {
@@ -185,10 +196,15 @@ export const lgpdService = {
     };
   },
 
+  /** Lista os pedidos de exclusão do próprio usuário, do mais novo para o mais antigo. */
   async getDeletionRequests(userId: number): Promise<DataDeletionRequest[]> {
     return (await lgpdRepository.listDeletions(userId)).map(toDeletion);
   },
 
+  /**
+   * Fila do admin (admin.controller): 'pending' traz pendentes e em análise; 'all' traz também os
+   * concluídos e recusados. No máximo 200, do mais antigo para o mais novo.
+   */
   async listDeletionRequestsForAdmin(filter: 'pending' | 'all'): Promise<AdminDeletionRequest[]> {
     const statuses =
       filter === 'pending'
@@ -309,6 +325,7 @@ export const lgpdService = {
     return toExport((await lgpdRepository.findExport(id))!);
   },
 
+  /** Lista as cópias de dados do usuário, da mais nova para a mais antiga. */
   async getExportRequests(userId: number): Promise<DataExportRequest[]> {
     return (await lgpdRepository.listExports(userId)).map(toExport);
   },

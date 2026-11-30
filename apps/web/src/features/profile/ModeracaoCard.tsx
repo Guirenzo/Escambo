@@ -10,6 +10,7 @@ import { useToast } from '../../lib/toast';
 const APPEAL_MIN = 20;
 const APPEAL_MAX = 1000;
 
+// Cor da etiqueta (classe status-*) para cada situação da remoção.
 const TONE: Record<ContentRemoval['status'], string> = {
   removed: 'cancelled',
   appealed: 'pending',
@@ -17,6 +18,7 @@ const TONE: Record<ContentRemoval['status'], string> = {
   overturned: 'completed',
 };
 
+// Motivo da remoção em português; se não houver rótulo, mostra o código como veio.
 const reasonOf = (r: ContentRemoval): string => REPORT_REASON_LABEL[r.reason] ?? r.reason;
 
 /** Ícone do que foi removido: imagem, avaliação ou mensagem (ADR 44). */
@@ -106,11 +108,14 @@ export function ModeracaoCard() {
   if (!data || data.removals.length === 0) return null;
   const length = text.trim().length;
 
+  // Botão "Contestar" de um item: limpa o texto e abre o modal para aquela remoção.
   function open(removal: ContentRemoval): void {
     setText('');
     setAppealing(removal);
   }
 
+  // Envio da contestação (mínimo de 20 caracteres): chama POST /moderation/removals/:id/appeal
+  // (useAppealRemoval), avisa e fecha o modal.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     if (!appealing || length < APPEAL_MIN) return;

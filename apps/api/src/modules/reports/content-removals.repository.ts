@@ -51,6 +51,7 @@ const WORK_JOIN = `LEFT JOIN freelancer_portfolio_items pi
 
 /** Conteúdo removido pela moderação e contestações (ADR 41 e 44). */
 export const contentRemovalsRepository = {
+  // Registra a remoção feita pela moderação, na transação de quem chama. Devolve o id.
   async insert(
     conn: PoolConnection,
     d: {
@@ -78,6 +79,7 @@ export const contentRemovalsRepository = {
     return res.insertId;
   },
 
+  // Guarda o nome do arquivo que foi para a quarentena.
   async setQuarantineFile(id: number, file: string): Promise<void> {
     await pool.query<ResultSetHeader>(
       `UPDATE content_removals SET quarantine_file = :file WHERE id = :id`,
@@ -85,6 +87,7 @@ export const contentRemovalsRepository = {
     );
   },
 
+  // Uma remoção pelo id (com o título do trabalho, se for do portfólio), ou undefined.
   async findById(id: number): Promise<ContentRemovalRow | undefined> {
     const [rows] = await pool.query<ContentRemovalRow[]>(
       `SELECT ${COLS} FROM content_removals r ${WORK_JOIN} WHERE r.id = :id LIMIT 1`,
@@ -93,6 +96,7 @@ export const contentRemovalsRepository = {
     return rows[0];
   },
 
+  // Todas as remoções de conteúdo de um dono, da mais recente para a mais antiga.
   async listForOwner(ownerId: number): Promise<ContentRemovalRow[]> {
     const [rows] = await pool.query<ContentRemovalRow[]>(
       `SELECT ${COLS} FROM content_removals r ${WORK_JOIN}
@@ -162,6 +166,7 @@ export const contentRemovalsRepository = {
     return rows;
   },
 
+  // Mantém a remoção (status 'upheld') só se a contestação ainda está pendente. Devolve se gravou.
   async uphold(id: number, adminId: number, note: string | null): Promise<boolean> {
     const [res] = await pool.query<ResultSetHeader>(
       `UPDATE content_removals
@@ -232,6 +237,7 @@ export const contentRemovalsRepository = {
     });
   },
 
+  // Marca que o arquivo da quarentena já foi apagado (file_purged_at = agora).
   async markFilePurged(id: number): Promise<void> {
     await pool.query<ResultSetHeader>(
       `UPDATE content_removals SET file_purged_at = NOW() WHERE id = :id`,

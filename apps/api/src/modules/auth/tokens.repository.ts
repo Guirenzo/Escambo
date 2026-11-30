@@ -14,6 +14,8 @@ const TABLE: Record<Purpose, string> = {
 };
 
 export const tokensRepository = {
+  // Grava um token de uso único (só o hash) na tabela do tipo: confirmação de e-mail ou
+  // redefinição de senha, com a data em que vence.
   async create(
     purpose: Purpose,
     userId: number,

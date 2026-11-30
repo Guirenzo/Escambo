@@ -44,6 +44,7 @@ function nameOf(tree: Category[], id: number): string | undefined {
   return undefined;
 }
 
+// "1 serviço", "8 serviços".
 const count = (n: number): string => `${n} ${n === 1 ? 'serviço' : 'serviços'}`;
 
 /** Esqueleto no formato do cartão enquanto a lista chega (decorativo: o status diz "carregando"). */
@@ -96,12 +97,15 @@ export function Showcase({
   };
   const list = useQuery({
     queryKey: ['landing', 'showcase', params],
+    // GET /api/services com busca, categoria e localização; refaz quando o filtro muda.
     queryFn: () => api.listServices(params),
     placeholderData: keepPreviousData,
   });
   const items = list.data?.items ?? [];
   const filtered = !!filter.q || filter.categoryId !== null;
 
+  // Clique em "Usar minha localização": pede a posição ao navegador (espera até 8 s). Deu certo,
+  // guarda lat/lng em geo e a vitrine refaz a busca por distância; falhou, mostra o aviso.
   function locate(): void {
     setGeoError(null);
     if (!('geolocation' in navigator)) {

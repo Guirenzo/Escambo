@@ -110,6 +110,7 @@ export function reminderSlot(p: {
   due: Date;
   zone: BrazilTimezone;
 }): Date | null {
+  // O instante t já está a pelo menos REMINDER_MIN_AGE_MS do start (sem start, sempre true).
   const aged = (t: Date): boolean =>
     p.start === null || t.getTime() >= p.start.getTime() + REMINDER_MIN_AGE_MS;
   const eve = nineAtOrBefore(new Date(p.due.getTime() - REMINDER_LEAD_MS), p.zone);

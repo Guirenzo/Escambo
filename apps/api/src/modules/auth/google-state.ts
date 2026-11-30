@@ -44,6 +44,8 @@ export interface GoogleStatePayload {
   issuedAt: number;
 }
 
+// A chave de 32 bytes do AES-256-GCM dos cookies: HMAC-SHA256 do JWT_SECRET com um rótulo próprio
+// (a chave dos cookies não é o próprio JWT_SECRET). Usada pelo seal e pelo unseal.
 const cookieKey = (): Buffer =>
   createHmac('sha256', env.JWT_SECRET).update('escambo:google-state-key:').digest();
 
@@ -80,6 +82,7 @@ const fresh = (issuedAt: unknown, nowMs: number, ttlSeconds: number): boolean =>
   nowMs - issuedAt >= -FUTURE_SKEW_MS &&
   nowMs - issuedAt <= ttlSeconds * 1000;
 
+// É um texto não vazio de até 128 caracteres? Confere state, nonce e verifier do cookie aberto.
 const isText = (v: unknown): v is string =>
   typeof v === 'string' && v.length > 0 && v.length <= 128;
 
@@ -136,6 +139,8 @@ export function readCookie(header: string | undefined, name: string): string | n
 const secureCookie = (): boolean =>
   env.NODE_ENV === 'production' || googleRedirectUri().startsWith('https:');
 
+// As marcas comuns aos dois cookies: httpOnly, Secure (fora do dev), SameSite=Lax e o caminho
+// /api/auth/google. As funções abaixo acrescentam a validade (maxAge) de cada um.
 const baseOptions = (): CookieOptions => ({
   httpOnly: true,
   secure: secureCookie(),

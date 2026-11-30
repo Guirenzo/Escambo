@@ -91,7 +91,9 @@ export const metricsMiddleware: RequestHandler = (req, res, next) => {
   Object.defineProperty(req, 'route', {
     configurable: true,
     enumerable: true,
+    // Leitura de req.route: devolve a rota guardada.
     get: () => route,
+    // O Express grava req.route quando a rota casa: guarda a rota e já calcula o rótulo.
     set: (value: { path?: unknown } | undefined) => {
       route = value;
       label = routeLabel(req.baseUrl, value?.path);
@@ -99,6 +101,7 @@ export const metricsMiddleware: RequestHandler = (req, res, next) => {
   });
 
   let done = false;
+  // Fecha o cronômetro com método, rótulo da rota e status; a trava done mede uma vez só.
   const record = (status: string): void => {
     if (done) return;
     done = true;

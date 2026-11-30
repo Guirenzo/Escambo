@@ -39,6 +39,7 @@ async function recalcRating(conn: PoolConnection, revieweeId: number): Promise<v
 }
 
 export const reviewsRepository = {
+  // Uma avaliação pelo id (inclusive removida); undefined se não existe.
   async findById(id: number): Promise<ReviewRow | undefined> {
     const [rows] = await pool.query<ReviewRow[]>(
       `SELECT id, contract_id, reviewer_id, reviewee_id, rating, comment, created_at, removed_at
@@ -48,6 +49,7 @@ export const reviewsRepository = {
     return rows[0];
   },
 
+  // A avaliação de uma contratação, se já existe (o service usa para barrar a segunda).
   async findByContractId(contractId: number): Promise<ReviewRow | undefined> {
     const [rows] = await pool.query<ReviewRow[]>(
       `SELECT id, contract_id, reviewer_id, reviewee_id, rating, comment, created_at, removed_at
@@ -71,6 +73,8 @@ export const reviewsRepository = {
     return rows[0];
   },
 
+  // Avaliações públicas e não removidas de um avaliado, com a resposta e, se quem avaliou é
+  // empresa, o nome dela. Das mais novas primeiro, uma página por vez.
   async listForReviewee(
     revieweeId: number,
     limit: number,
@@ -119,6 +123,7 @@ export const reviewsRepository = {
     }
   },
 
+  // A resposta já dada a uma avaliação, se houver (só o id).
   async findResponseByReviewId(reviewId: number): Promise<{ id: number } | undefined> {
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT id FROM review_responses WHERE review_id = :reviewId LIMIT 1`,
@@ -127,6 +132,7 @@ export const reviewsRepository = {
     return rows[0] as { id: number } | undefined;
   },
 
+  // Grava a resposta do avaliado à avaliação.
   async createResponse(reviewId: number, userId: number, response: string): Promise<void> {
     await pool.query<ResultSetHeader>(
       `INSERT INTO review_responses (review_id, user_id, response)

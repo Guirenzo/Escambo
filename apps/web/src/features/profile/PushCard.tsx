@@ -24,6 +24,7 @@ import { passPhrase, QUIET_PASS_DEFAULT, QUIET_PASS_ORDER, QUIET_PASS_TEXT } fro
 /** A janela sugerida ao ligar o "não perturbe": a noite. */
 const DEFAULT_QUIET: QuietHours = { start: 22, end: 7 };
 
+// Escolhe a palavra no singular (n = 1) ou no plural.
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
 
 /**
@@ -49,6 +50,8 @@ export function PushCard() {
   const zone = user?.timezone ?? 'America/Sao_Paulo';
   const quietNow = inQuietWindow(hourNowIn(zone), quiet);
 
+  // Relê a situação: a assinatura deste navegador e GET /notifications/push (api.pushStatus), com
+  // quantos aparelhos, avisos guardados e se a conta entrega trabalho. Define o estado do cartão.
   const refresh = useCallback(async (): Promise<void> => {
     const supported = pushSupported();
     const subscription = supported ? await currentSubscription() : null;
@@ -77,10 +80,13 @@ export function PushCard() {
     );
   }, []);
 
+  // Ao abrir o cartão, lê a situação uma vez.
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
+  // Botão "Ligar avisos neste aparelho": pega a chave pública, pede a permissão e assina o
+  // navegador, e grava a assinatura em POST /notifications/push (api.pushSubscribe).
   async function turnOn(): Promise<void> {
     if (readOnly) return;
     setBusy(true);
@@ -98,6 +104,8 @@ export function PushCard() {
     }
   }
 
+  // Botão "Desligar neste aparelho": apaga a assinatura no servidor (DELETE /notifications/push)
+  // e no navegador, e esquece o endpoint guardado.
   async function turnOff(): Promise<void> {
     setBusy(true);
     try {
@@ -117,6 +125,8 @@ export function PushCard() {
     }
   }
 
+  // Botão "Enviar aviso de teste": chama POST /notifications/push/test e diz para quantos
+  // aparelhos o teste foi.
   async function test(): Promise<void> {
     if (readOnly) return;
     setBusy(true);
@@ -160,9 +170,12 @@ export function PushCard() {
     }
   }
 
+  // Texto da janela de silêncio: "das 22:00 às 07:00", por exemplo.
   const range = (w: QuietHours): string =>
     `das ${digestHourLabel(w.start)} às ${digestHourLabel(w.end)}`;
 
+  // Caixa "Silenciar os avisos num horário" (grava via savePush): desligar manda quietHours null;
+  // ligar manda a janela 22 às 7 e, se quem entrega trabalho nunca escolheu, o padrão do que sai.
   function toggleQuiet(on: boolean): void {
     if (on === (quiet !== null)) return;
     if (!on) {
@@ -191,6 +204,7 @@ export function PushCard() {
     }, 'Não foi possível salvar o silêncio');
   }
 
+  // Troca da hora de início ou de fim do silêncio nas listas: grava a janela nova.
   function chooseQuiet(part: 'start' | 'end', hour: number): void {
     if (!quiet || quiet[part] === hour) return;
     const next = { ...quiet, [part]: hour };

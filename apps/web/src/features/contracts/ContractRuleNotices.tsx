@@ -6,6 +6,8 @@ import { disputeWaiting, revisionCount, revisionsExhausted } from './contractRul
 import { offerValue } from './negotiation';
 import { useContractNow } from './useContractNow';
 
+// Aviso da Sala enquanto a disputa ainda não pode ser aberta: diz a partir de quando abre e,
+// para o cliente, quanto cancelar devolveria agora. Fora dessa espera, não desenha nada.
 export function DisputeWindowNotice({
   contract: c,
   myId,
@@ -37,6 +39,8 @@ export function DisputeWindowNotice({
   );
 }
 
+// Linha da Sala com as revisões sem custo usadas (contratação sem marcos). Quando acabaram,
+// explica ao cliente e ao freelancer o que cada um pode fazer.
 export function RevisionSummary({
   contract: c,
   myId,

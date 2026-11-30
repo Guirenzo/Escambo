@@ -127,6 +127,7 @@ export const emailChangeRepository = {
 
     try {
       return await inTransaction(async (conn): Promise<ConfirmEmailChangeResult> => {
+        // 1. Trava a conta e o pedido; sem um dos dois, o link é inválido. O check pode recusar.
         const [accounts] = await conn.query<RowDataPacket[]>(
           `SELECT id, email, role, status, deleted_at FROM users WHERE id = :userId FOR UPDATE`,
           { userId },
@@ -143,12 +144,14 @@ export const emailChangeRepository = {
         const newEmail = String(request.new_email);
         check(account, newEmail);
 
+        // 2. O e-mail novo já é de outra conta? Devolve 'taken' sem mudar nada.
         const [others] = await conn.query<RowDataPacket[]>(
           `SELECT id FROM users WHERE email = :newEmail AND id <> :userId LIMIT 1`,
           { newEmail, userId },
         );
         if (others[0]) return { kind: 'taken' };
 
+        // 3. Grava o e-mail novo já confirmado e marca o pedido como 'confirmed'.
         await conn.query<ResultSetHeader>(
           `UPDATE users
               SET email = :newEmail, email_verified_at = NOW(),
@@ -160,6 +163,7 @@ export const emailChangeRepository = {
           `UPDATE email_change_requests SET used_at = NOW(), outcome = 'confirmed' WHERE id = :id`,
           { id: request.id },
         );
+        // 4. Fecha os outros pedidos, gasta os links de uso único e encerra todas as sessões.
         await closeOpen(conn, userId, 'replaced');
         for (const table of ['email_verification_tokens', 'password_reset_tokens']) {
           await conn.query<ResultSetHeader>(

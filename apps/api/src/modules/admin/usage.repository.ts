@@ -20,6 +20,7 @@ import { bucketFormat, bucketOf } from './finance.repository';
 
 /** Quem agiu e quando, das três fontes; `bucket` agrupa por balde (sem ele, o período inteiro). */
 function actions(granularity?: FinanceGranularity): string {
+  // Com granularidade, acrescenta a coluna do balde ao SELECT; sem ela, não acrescenta nada.
   const at = (column: string): string =>
     granularity ? `, ${bucketOf(column, granularity)} AS bucket` : '';
   return `SELECT s.user_id AS user_id${at('s.created_at')} FROM user_sessions s

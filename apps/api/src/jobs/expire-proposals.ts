@@ -21,6 +21,8 @@ export interface ExpireProposalsResult {
   failed: number[];
 }
 
+// Job (scheduler): busca as propostas vencidas nos fusos em que é dia e expira uma a uma pelo
+// contractsService.expireProposal. Devolve os fusos e os ids expirados e com falha.
 export async function runExpireProposals(now: Date = clock.now()): Promise<ExpireProposalsResult> {
   const zones = dayZones(now);
   const result: ExpireProposalsResult = { zones, expired: [], failed: [] };

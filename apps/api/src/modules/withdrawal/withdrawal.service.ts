@@ -28,14 +28,18 @@ function mask(value: string): string {
   return v.length <= 4 ? '••••' : `••••${v.slice(-4)}`;
 }
 
+// Formata o valor em reais para as mensagens (ex.: "R$ 50,00").
 const brl = (v: number): string =>
   v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
+// O destino completo do saque em texto: a chave PIX, ou "banco · agência · conta".
 function destinationOf(row: WithdrawalRow): string {
   if (row.pix_key) return row.pix_key;
   return [row.bank_name, row.bank_agency, row.bank_account].filter(Boolean).join(' · ');
 }
 
+// Converte a linha do saque no Withdrawal da API: método (pix ou bank) e destino mascarado
+// (só os 4 últimos caracteres).
 function toWithdrawal(row: WithdrawalRow): Withdrawal {
   const method: WithdrawalMethod = row.pix_key ? 'pix' : 'bank';
   const destination = row.pix_key ?? row.bank_account ?? '';
@@ -100,6 +104,7 @@ async function assertPayoutCpf(userId: number): Promise<void> {
   }
 }
 
+// Lê o saque pelo id; se não existe, 404 withdrawal_not_found.
 async function loadOr404(id: number): Promise<WithdrawalRow> {
   const row = await withdrawalRepository.findById(id);
   if (!row) throw new HttpError(404, 'Saque não encontrado', 'withdrawal_not_found');
@@ -107,6 +112,8 @@ async function loadOr404(id: number): Promise<WithdrawalRow> {
 }
 
 export const withdrawalService = {
+  // Pede um saque: confere o mínimo (RN-034) e o CPF de quem entrega trabalho, calcula o prazo
+  // em dias úteis e grava, tirando o valor do saldo. Sem saldo: 400. Devolve o saque criado.
   async request(userId: number, input: CreateWithdrawalInput): Promise<Withdrawal> {
     const min = await settingsService.minWithdrawal();
     if (input.amount < min) {
@@ -133,6 +140,7 @@ export const withdrawalService = {
     return toWithdrawal(row!);
   },
 
+  // Os saques do usuário, uma página por vez (destino sempre mascarado).
   async listMine(userId: number, input: ListWithdrawalsInput): Promise<Paginated<Withdrawal>> {
     const rows = await withdrawalRepository.listForUser(
       userId,
@@ -159,6 +167,8 @@ export const withdrawalService = {
 
   // ---------- Processamento pelo admin ----------
 
+  // Lista do painel do admin (até 200): os em aberto, todos ou um status só, com destino
+  // completo e a marca de atrasado.
   async listForAdmin(filter: 'open' | 'all' | WithdrawalStatus): Promise<AdminWithdrawal[]> {
     const statuses =
       filter === 'open'
@@ -218,6 +228,7 @@ export const withdrawalService = {
     return this.adminView(id);
   },
 
+  // Um saque na visão do admin (com dados do usuário e destino completo); 404 se não existe.
   async adminView(id: number): Promise<AdminWithdrawal> {
     const row = await withdrawalRepository.findForAdmin(id);
     if (!row) throw new HttpError(404, 'Saque não encontrado', 'withdrawal_not_found');

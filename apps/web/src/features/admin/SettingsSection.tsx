@@ -7,6 +7,7 @@ import { useAdminSettings, usePublicSettings, useUpdateSetting } from '../../lib
 import { useToast } from '../../lib/toast';
 import { SectionHead } from './SectionHead';
 
+// Valor de um parâmetro em texto: "ligado"/"desligado" nos de liga/desliga, ou número e unidade.
 const show = (s: PlatformSetting, v: number | boolean): string =>
   s.type === 'boolean' ? (v ? 'ligado' : 'desligado') : `${v} ${s.unit}`.trim();
 
@@ -33,6 +34,8 @@ function SettingRow({ setting }: { setting: PlatformSetting }) {
         ? Number.isInteger(parsed)
         : Math.round(parsed * 100) / 100 === parsed);
 
+  // Botão Salvar (só com valor mudado e dentro dos limites): useUpdateSetting faz
+  // PUT /api/admin/settings/:key com o valor novo e o aviso mostra o valor gravado.
   async function save(): Promise<void> {
     try {
       const saved = await update.mutateAsync({ key: setting.key, value: isFlag ? flag : parsed });

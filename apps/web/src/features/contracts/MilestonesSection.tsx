@@ -12,6 +12,7 @@ import { GRANT_REVISION_CONFIRMATION, revisionCount, revisionsExhausted } from '
 import { DeliveryFiles } from './DeliveriesSection';
 import { DeliverModal } from './DeliverModal';
 
+// Classe CSS da etiqueta de status do marco (a cor muda conforme o status).
 const pillOf = (status: Milestone['status']): string =>
   status === 'released'
     ? 'status-completed'
@@ -56,6 +57,8 @@ export function MilestonesSection({
   const releasedTotal = released.reduce((acc, m) => acc + m.amount, 0);
   const pct = Math.round((releasedTotal / contract.price) * 100);
 
+  // Clique num botão do marco. Entregar abre o DeliverModal; aprovar ou pedir revisão (com o
+  // motivo) chama POST /contracts/:id/milestones/:milestoneId/approve|request-revision.
   async function run(
     m: Milestone,
     action: 'deliver' | 'approve' | 'request-revision',
@@ -84,6 +87,8 @@ export function MilestonesSection({
     }
   }
 
+  // Freelancer clica em "Liberar mais uma revisão": depois de confirmar, chama
+  // POST /contracts/:id/milestones/:milestoneId/revisions/grant (useGrantMilestoneRevision).
   async function grantRevision(m: Milestone): Promise<void> {
     if (busy || !window.confirm(GRANT_REVISION_CONFIRMATION)) return;
     try {

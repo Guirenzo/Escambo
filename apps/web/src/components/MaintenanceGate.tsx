@@ -19,6 +19,7 @@ export function returnForecast(iso: string | null | undefined, now = new Date())
   const at = new Date(iso);
   if (!Number.isFinite(at.getTime()) || at.getTime() <= now.getTime()) return null;
   const time = at.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  // Só a data (sem hora), para comparar se dois instantes caem no mesmo dia.
   const day = (d: Date): string => d.toDateString();
   const tomorrow = new Date(now);
   tomorrow.setDate(now.getDate() + 1);
@@ -78,6 +79,7 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [returnAt, setReturnAt] = useState<string | null>(null);
 
+  // Escuta os avisos que o client HTTP (lib/api.ts) dispara na janela: manutenção ou fora do ar.
   useEffect(() => {
     // O 503 de manutenção traz a previsão de volta, quando há (RNF-010).
     const onMaintenance = (event: Event): void => {
@@ -94,6 +96,8 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // "Tentar de novo" (botão ou timer): chama api.publicSettings (GET /api/settings/public).
+  // Respondeu e sem manutenção: tira a tela e recarrega as configurações. Falhou: continua fora.
   async function retry(): Promise<void> {
     setBusy(true);
     try {
@@ -113,6 +117,7 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
     }
   }
 
+  // Enquanto o app estiver fora, tenta de novo sozinho a cada 30 segundos.
   useEffect(() => {
     if (!down) return;
     const t = setInterval(() => void retry(), RETRY_MS);

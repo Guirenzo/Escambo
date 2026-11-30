@@ -39,6 +39,7 @@ const REMOVAL_LABEL: Record<string, [string, string]> = {
   message: ['mensagem', 'mensagens'],
 };
 
+// Número com a palavra no singular ou no plural: plural(2, 'remoção', 'remoções') = "2 remoções".
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 /** Cor de cada resultado: o que teve ação (verde), o que só é contexto (cinza), o que espera (âmbar). */
@@ -92,6 +93,7 @@ function Breakdown({ title, parts }: { title: string; parts: Part[] }) {
   );
 }
 
+// Frase das remoções do período: o total e quantas de cada tipo (fotos, avaliações, mensagens...).
 function removalsSentence(h: ModerationHealth): string {
   if (h.removals.total === 0) return 'Nenhuma remoção no período.';
   const parts = h.removals.byType.map((t) => {
@@ -146,6 +148,7 @@ function HistoryCharts({ h, busy }: { h: ModerationHealth; busy: boolean }) {
   const peakDay = hist[totals.indexOf(barMax)]!.day;
   const known = hist.map((d) => d.medianHours).filter((v): v is number => v !== null);
   const overMeta = known.filter((v) => v > h.slaHours).length;
+  // Marca do eixo do gráfico de tempo: horas com uma casa decimal (ex.: "2.5 h").
   const hours = (v: number): string => `${Math.round(v * 10) / 10} h`;
 
   return (

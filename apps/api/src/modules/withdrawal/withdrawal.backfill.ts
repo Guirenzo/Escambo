@@ -44,6 +44,8 @@ export async function sealStoredWithdrawals(batchSize = 200): Promise<SealStored
   }
 }
 
+// Recifra com a chave atual cada campo de destino de um saque. O que não decifra fica como
+// estava e é contado em unreadable; se algo mudou, regrava e soma em sealed.
 async function sealRow(row: StoredDestinationRow, result: SealStoredResult): Promise<void> {
   const from: Destination = {
     pixKey: row.pix_key,
@@ -54,6 +56,7 @@ async function sealRow(row: StoredDestinationRow, result: SealStoredResult): Pro
   const to: Destination = { ...from };
   const failed: { column: DestinationColumn; reason: FieldFailure }[] = [];
   let changed = false;
+  // Recifra campo a campo; os que não decifram entram em failed.
   for (const [column, field] of FIELDS) {
     const stored = from[field];
     if (stored === null) continue;

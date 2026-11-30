@@ -34,7 +34,9 @@ export function isBreached(
   return { slow, waiting, breached: slow || waiting };
 }
 
+// Número com a palavra no singular ou no plural: "1 denúncia", "3 denúncias".
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+// Horas com uma casa e vírgula: 2.5 vira "2,5 h".
 const hours = (v: number): string => `${ptDecimal(v, 1)} h`;
 
 export interface ReportMailInput {

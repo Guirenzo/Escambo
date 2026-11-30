@@ -76,12 +76,15 @@ export function assertGoogleEnabled(): void {
   if (!googleEnabled()) throw new HttpError(404, 'Rota não encontrada', 'not_found');
 }
 
+// O endereço da tela de login do web com o motivo da recusa (ex.: /login?google=expirado).
 const failUrl = (reason: GoogleLoginFailure): string => appLink(`/login?google=${reason}`);
 /** No fragmento (#), e não na query: o código não vai ao servidor do web, ao log dele nem ao Referer. */
 const returnUrl = (code: string): string => appLink(`/entrar/google#codigo=${code}`);
 
+// Erro 400 'invalid_google_code': o código da volta não vale (vencido, usado, outro navegador).
 const invalidCode = (): HttpError =>
   new HttpError(400, 'O login com o Google expirou. Volte e tente de novo.', 'invalid_google_code');
+// Erro 400 'invalid_signup_token': o passe de conta nova venceu ou já foi usado.
 const invalidSignupToken = (): HttpError =>
   new HttpError(
     400,
@@ -236,6 +239,7 @@ export const googleService = {
     nowMs = Date.now(),
   ): Promise<{ location: string; returnCookie: string | null }> {
     assertGoogleEnabled();
+    // Resposta de recusa: manda o navegador ao login com o motivo, sem cookie da volta.
     const fail = (reason: GoogleLoginFailure) => ({
       location: failUrl(reason),
       returnCookie: null,
@@ -245,6 +249,7 @@ export const googleService = {
       auditFailure(query.error === 'access_denied' ? 'denied' : 'provider_error', ctx);
       return fail(query.error === 'access_denied' ? 'negado' : 'falhou');
     }
+    // O state que voltou tem que ser o do cookie da ida (que vale 10 minutos).
     const saved = cookie ? openGoogleState(cookie, nowMs) : null;
     if (!saved || !query.state || !safeEqual(query.state, saved.state)) {
       auditFailure('state_mismatch', ctx);
@@ -260,6 +265,7 @@ export const googleService = {
       return fail('falhou');
     }
 
+    // Troca o código no Google e confere o ID token: sai a identidade (sub, e-mail, nome).
     let identity: GoogleIdentity;
     try {
       identity = await exchangeCode({
@@ -273,6 +279,7 @@ export const googleService = {
       return fail(failureOf(err));
     }
 
+    // Decide a conta: entra numa que existe, vai para cadastro novo ou é recusada.
     let resolution: Resolution;
     try {
       resolution = await resolveAccount(identity, ctx);
@@ -286,6 +293,7 @@ export const googleService = {
       return fail(resolution.refused);
     }
 
+    // Grava o passe 'exchange' (só o hash) e volta ao web com o código no endereço e o cookie.
     const code = generateRefreshToken();
     if ('signup' in resolution) {
       await googleRepository.createTicket({
@@ -320,6 +328,7 @@ export const googleService = {
     nowMs = Date.now(),
   ): Promise<GoogleExchangeResponse> {
     assertGoogleEnabled();
+    // 1. O código tem que bater com o cookie da volta deste navegador; depois é gasto (uso único).
     if (!googleReturnMatches(returnCookie, code, nowMs)) {
       auditFailure('return_cookie_mismatch', ctx);
       throw invalidCode();
@@ -327,6 +336,7 @@ export const googleService = {
     const ticket = await googleRepository.consumeTicket('exchange', hashToken(code));
     if (!ticket) throw invalidCode();
 
+    // 2. Sem conta: troca por um passe de cadastro (15 minutos) com o e-mail e o nome do Google.
     if (ticket.user_id == null) {
       if (!ticket.google_sub || !ticket.email) throw invalidCode();
       const signupToken = generateRefreshToken();
@@ -347,6 +357,7 @@ export const googleService = {
       };
     }
 
+    // 3. Com conta: confere de novo se pode entrar; 2FA ligada devolve o passe, senão a sessão.
     const user = await authRepository.findById(ticket.user_id);
     if (!user) throw invalidCode();
     assertSessionAllowed(user);
@@ -372,6 +383,7 @@ export const googleService = {
     if (!ticket || !ticket.google_sub || !ticket.email) throw invalidSignupToken();
     const { google_sub: sub, email } = ticket;
 
+    // Erro 409 'email_taken': o e-mail ou o Google ganhou conta enquanto a pessoa se cadastrava.
     const taken = (): HttpError =>
       new HttpError(
         409,
@@ -397,6 +409,7 @@ export const googleService = {
       if ((err as { code?: string }).code === 'ER_DUP_ENTRY') throw taken();
       throw err;
     }
+    // Grava o aceite dos Termos, registra na auditoria e já abre a sessão da conta nova.
     await recordSignupConsents(id, ctx);
     void auditService.log({
       userId: id,

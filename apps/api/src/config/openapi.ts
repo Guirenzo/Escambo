@@ -18,6 +18,8 @@ const res200 = { '200': { description: 'OK' } };
 const res201 = { '201': { description: 'Criado' } };
 const res204 = { '204': { description: 'Sem conteúdo' } };
 
+// Monta uma operação (uma rota) do documento: tag, resumo, respostas (200 por padrão), o cadeado
+// do Bearer quando auth é true e o corpo JSON quando há body.
 function op(
   tag: string,
   summary: string,
@@ -43,17 +45,20 @@ function op(
   return o;
 }
 
+// Atalho para um schema de objeto: as propriedades e, se vier, a lista dos campos obrigatórios.
 const obj = (properties: Record<string, unknown>, required?: string[]) => ({
   type: 'object',
   ...(required ? { required } : {}),
   properties,
 });
 
+// Referência a um schema já declarado em components.schemas, pelo nome.
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 /** OpenAPI 3.0: a alternativa nullable só admite null; a outra conserva o schema completo. */
 const nullableRef = (name: string) => ({
   oneOf: [ref(name), { type: 'object', nullable: true, enum: [null] }],
 });
+// Copia o schema e marca 'x-implementation-status': 'active' (o teste do openapi confere a marca).
 const implemented = (schema: Record<string, unknown>) => ({
   ...schema,
   'x-implementation-status': 'active',
@@ -84,6 +89,7 @@ const brazilTimezones = [
 ] as const satisfies readonly BrazilTimezone[];
 const timestamp = { type: 'string', format: 'date-time' };
 const nullableTimestamp = { ...timestamp, nullable: true };
+// Resposta 200 ou 201 com corpo JSON no formato do schema nomeado.
 const jsonResponse = (status: '200' | '201', schema: string) => ({
   [status]: {
     description: status === '201' ? 'Criado' : 'OK',
@@ -111,6 +117,7 @@ const pageParameters = [
     schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
   },
 ];
+// Parâmetro obrigatório na URL (ex.: :id), com o nome e o schema dados.
 const idPathParameter = (name: string, schema: Record<string, unknown>) => ({
   name,
   in: 'path',

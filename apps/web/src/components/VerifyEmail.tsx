@@ -39,6 +39,8 @@ export function useResendVerification(): { resend: () => Promise<void>; sending:
   const toast = useToast();
   const [sending, setSending] = useState(false);
   const email = user?.email;
+  // Clique em "Reenviar e-mail": chama api.resendVerification (POST /api/auth/resend-verification)
+  // e mostra um aviso de sucesso ou de erro.
   const resend = useCallback(async (): Promise<void> => {
     setSending(true);
     try {
@@ -115,6 +117,8 @@ export function useVerifiedEmailGate(): {
     if (!verified && running.current) setBlocked(running.current);
   }, [verified]);
 
+  // Sem e-mail confirmado, só abre o aviso. Confirmado, roda a ação e lembra qual está rodando
+  // (para o efeito acima abrir o aviso se a API recusar no meio). Erro da ação é engolido aqui.
   const guard = useCallback(
     (action: string, run: () => Promise<void> | void): void => {
       if (!verified) {

@@ -113,6 +113,8 @@ const ROLE_LABEL: Record<UserRole, string> = {
 /** A escolha de esconder os valores fica no aparelho (não é dado da conta). */
 const HIDE_MONEY_KEY = 'escambo_hide_money';
 
+// Lê do localStorage se a pessoa escolheu esconder os valores ('1' = esconder). Sem acesso ao
+// armazenamento (ex.: janela anônima), mostra os valores.
 function readHideMoney(): boolean {
   try {
     return localStorage.getItem(HIDE_MONEY_KEY) === '1';
@@ -156,6 +158,9 @@ function Money({
   );
 }
 
+// Tela de Início (rota /, com sessão): faixa de boas-vindas com cumprimento, carteira e atalhos;
+// depois contratações, progresso, missões e o catálogo. Lê GET /wallet, GET /profiles/me e
+// GET /notifications. Freelancer vê o trabalho antes do catálogo; cliente vê o catálogo antes.
 export function InicioView() {
   usePageTitle('Início');
   const { user } = useAuth();
@@ -178,6 +183,7 @@ export function InicioView() {
     unread: notifications.data?.unreadCount ?? 0,
   });
 
+  // Botão do olho: mostra ou esconde os valores da carteira e guarda a escolha no aparelho.
   function toggleMoney(): void {
     const next = !hideMoney;
     setHideMoney(next);

@@ -118,13 +118,18 @@ export function keyTarget(to: number, total: number, key: string): number | null
  */
 export const grabLabel = (title: string, to: number, total: number): string =>
   `Pegou ${title}, ${positionLabel(to, total)}. Setas movem, espaço solta, Esc ou Tab cancela.`;
+// Frase ao mover: só a posição ("2º de 5.").
 export const moveLabel = (to: number, total: number): string => `${positionLabel(to, total)}.`;
+// Frase ao bater na ponta: "Começo da lista." ou "Fim da lista." e a posição.
 export const edgeLabel = (to: number, total: number): string =>
   `${to === 0 ? 'Começo' : 'Fim'} da lista. ${positionLabel(to, total)}.`;
+// Frase ao soltar em outra posição: "<título> agora é o 2º de 5."
 export const dropLabel = (title: string, to: number, total: number): string =>
   `${title} agora é o ${positionLabel(to, total)}.`;
+// Frase ao soltar no mesmo lugar em que pegou.
 export const stayLabel = (title: string, to: number, total: number): string =>
   `${title} continua no ${positionLabel(to, total)}.`;
+// Frase ao cancelar a pega (Esc, Tab ou o ponteiro assumindo).
 export const cancelLabel = (title: string, to: number, total: number): string =>
   `Cancelado. ${title} continua no ${positionLabel(to, total)}.`;
 /** A lista mudou por baixo da pega (item removido em outra aba, erro na tela). */

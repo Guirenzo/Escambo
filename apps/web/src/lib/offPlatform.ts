@@ -15,6 +15,7 @@ export const OFF_PLATFORM_LABEL: Record<OffPlatformSignal, string> = {
   off_platform: 'negociar por fora',
 };
 
+// Tira os acentos e põe em minúsculas, para as regras valerem com ou sem acento.
 const plain = (text: string): string => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 const VERBS =
@@ -72,6 +73,8 @@ const OFF_PLATFORM =
   /\bpor fora\b|\bfora d[ao] (?:plataforma|escambo|app|aplicativo|site|sistema)\b|\bfora daqui\b|\bsem (?:a )?taxa\b|\bdireto comigo\b|\bsem (?:o )?escambo\b|\bcombinar direto\b/;
 const PHONE = /(?<!\d)(?:\+?55[\s.-]?)?\(?\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}(?!\d)/g;
 
+// Acha telefone: número escrito com separador (espaço, ponto, traço, parêntese) conta; só
+// dígitos, conta o celular (DDD + 9 + 8 dígitos, com ou sem o 55 na frente).
 function hasPhone(text: string): boolean {
   for (const m of text.matchAll(PHONE)) {
     const raw = m[0];

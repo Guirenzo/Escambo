@@ -31,6 +31,7 @@ export type BoostPurchase =
   | { refused: 'boost_active'; activeUntil: Date };
 
 export const boostsRepository = {
+  // Planos ativos (is_active = 1), ordenados pela duração em dias.
   async listPlans(): Promise<BoostPlanRow[]> {
     const [rows] = await pool.query<BoostPlanRow[]>(
       `SELECT id, name, description, duration_days, price, features, is_active
@@ -39,6 +40,7 @@ export const boostsRepository = {
     return rows;
   },
 
+  // Um plano pelo id, só se estiver ativo; undefined se não existe ou está desativado.
   async findPlan(id: number): Promise<BoostPlanRow | undefined> {
     const [rows] = await pool.query<BoostPlanRow[]>(
       `SELECT id, name, description, duration_days, price, features, is_active
@@ -87,6 +89,7 @@ export const boostsRepository = {
         await conn.rollback();
         return { refused: 'boost_active', activeUntil: new Date(active[0].expires_at) };
       }
+      // Debita os créditos só se o saldo cobre; depois grava o extrato e cria o boost.
       const [debit] = await conn.query<ResultSetHeader>(
         `UPDATE wallets SET credits_balance = credits_balance - :cost
           WHERE user_id = :userId AND credits_balance >= :cost`,
@@ -126,6 +129,7 @@ export const boostsRepository = {
     }
   },
 
+  // Impulsionamentos do usuário com o nome do plano, dos mais novos primeiro.
   async listForUser(userId: number): Promise<BoostRow[]> {
     const [rows] = await pool.query<BoostRow[]>(
       `SELECT b.id, b.service_id, b.plan_id, bp.name AS plan_name, b.status,
@@ -139,6 +143,7 @@ export const boostsRepository = {
     return rows;
   },
 
+  // Um impulsionamento pelo id, com o nome do plano; undefined se não existe.
   async findById(id: number): Promise<BoostRow | undefined> {
     const [rows] = await pool.query<BoostRow[]>(
       `SELECT b.id, b.service_id, b.plan_id, bp.name AS plan_name, b.status,

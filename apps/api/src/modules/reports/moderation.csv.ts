@@ -26,6 +26,8 @@ export const moderationCsvFileName = (history: readonly ModerationHealthDay[]): 
 const overSla = (medianHours: number | null, slaHours: number): string =>
   medianHours == null ? '' : medianHours > slaHours ? 'sim' : 'nao';
 
+// Monta o CSV da série por dia: o cabeçalho em português e uma linha por dia, com a meta e se a
+// mediana do dia passou dela. Devolve o texto do arquivo.
 export function moderationHistoryCsv(series: HistorySeries): string {
   const header = [
     'dia',

@@ -12,6 +12,7 @@ import {
  * não importa nada além do próprio repository: é folha no grafo e não cria ciclo.
  */
 export const profilesFacade = {
+  /** O perfil de freelancer do usuário, ou undefined; a contratação confere se ele existe. */
   findFreelancerByUserId(userId: number): Promise<FreelancerRow | undefined> {
     return profilesRepository.findFreelancerByUserId(userId);
   },

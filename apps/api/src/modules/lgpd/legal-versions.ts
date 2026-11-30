@@ -17,5 +17,7 @@ export const CURRENT_LEGAL_VERSION: Record<LegalDocument, string> = {
   privacy_policy: '1.6',
 };
 
+// Diz se o tipo de consentimento é um documento legal versionado (termos de uso ou política de
+// privacidade). O lgpd.schema usa para só exigir versão publicada nesses dois.
 export const isLegalDocument = (type: string): type is LegalDocument =>
   type === 'terms_of_use' || type === 'privacy_policy';

@@ -112,6 +112,8 @@ async function releaseCredits(
 /** Marcos que ainda prendem dinheiro (nem liberados nem cancelados). */
 const OPEN = `('pending', 'funded', 'delivered')`;
 
+// Grava uma linha no histórico de status da contratação (de, para, nota, quem e origem),
+// na conexão da transação em andamento. at, quando vem, fixa a data da linha.
 async function history(
   conn: PoolConnection,
   contractId: number,
@@ -129,6 +131,8 @@ async function history(
   );
 }
 
+// Lê o status da contratação travando a linha (FOR UPDATE) até o fim da transação.
+// Sem contratação, devolve texto vazio.
 async function contractStatus(conn: PoolConnection, contractId: number): Promise<string> {
   const [rows] = await conn.query<RowDataPacket[]>(
     `SELECT status FROM contracts WHERE id = :contractId FOR UPDATE`,
@@ -163,6 +167,8 @@ export const milestonesRepository = {
     }
   },
 
+  // Todos os marcos da contratação, na ordem combinada (sort_order). Aceita a conexão de uma
+  // transação; sem ela, usa o pool.
   async listForContract(contractId: number, conn?: PoolConnection): Promise<MilestoneRow[]> {
     const [rows] = await (conn ?? pool).query<MilestoneRow[]>(
       `SELECT ${COLS} FROM contract_milestones WHERE contract_id = :contractId
@@ -172,6 +178,7 @@ export const milestonesRepository = {
     return rows;
   },
 
+  // Um marco pelo id, só se ele for desta contratação; senão, undefined.
   async findById(contractId: number, id: number): Promise<MilestoneRow | undefined> {
     const [rows] = await pool.query<MilestoneRow[]>(
       `SELECT ${COLS} FROM contract_milestones WHERE id = :id AND contract_id = :contractId LIMIT 1`,
@@ -454,6 +461,8 @@ export const milestonesRepository = {
     }
   },
 
+  // Libera mais uma revisão num marco entregue (revision_limit + 1), numa transação com o
+  // histórico. Confere de novo status, contagem e limite; se algo mudou, devolve false.
   async grantRevision(p: {
     contractId: number;
     milestoneId: number;
@@ -466,11 +475,13 @@ export const milestonesRepository = {
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
+      // 1. Trava a contratação: só vale em accepted ou in_progress.
       const status = await contractStatus(conn, p.contractId);
       if (status !== 'accepted' && status !== 'in_progress') {
         await conn.rollback();
         return false;
       }
+      // 2. O marco precisa estar entregue, com o limite todo usado e os números que o service viu.
       const [rows] = await conn.query<MilestoneRow[]>(
         `SELECT ${COLS} FROM contract_milestones WHERE id = :id AND contract_id = :contractId`,
         { id: p.milestoneId, contractId: p.contractId },
@@ -488,6 +499,7 @@ export const milestonesRepository = {
         await conn.rollback();
         return false;
       }
+      // 3. Aumenta o limite em 1 (com a mesma guarda no WHERE) e grava o histórico.
       const [updated] = await conn.query<ResultSetHeader>(
         `UPDATE contract_milestones SET revision_limit = revision_limit + 1
            WHERE id = :id AND contract_id = :contractId AND status = 'delivered'

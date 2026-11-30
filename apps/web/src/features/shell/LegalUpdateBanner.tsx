@@ -32,6 +32,8 @@ export function LegalUpdateBanner({
   const changes = changesSince(kind, answeredVersion(consents, kind));
   const terms = kind === 'termos';
 
+  // Clique em "Li e aceito" (true) ou "Não aceito" (false): grava a resposta na versão atual com
+  // api.recordConsent (POST /api/lgpd/consents) e recarrega os consentimentos, o que tira a faixa.
   async function answer(accepted: boolean): Promise<void> {
     if (saving) return;
     setSaving(true);

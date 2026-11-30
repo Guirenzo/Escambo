@@ -8,6 +8,7 @@ export const LEVELS = [
   { level: 6, name: 'Lenda', min: 12000 },
 ] as const;
 
+// Recebe o XP total e devolve o maior nível cujo mínimo ele já alcançou (número, nome e mínimo).
 export function levelFor(totalXp: number): { level: number; name: string; min: number } {
   let current: (typeof LEVELS)[number] = LEVELS[0];
   for (const l of LEVELS) {

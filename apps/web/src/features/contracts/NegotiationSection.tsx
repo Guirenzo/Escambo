@@ -15,6 +15,8 @@ const OUTCOME: Record<OfferOutcome, string> = {
   closed: 'Encerrada',
 };
 
+// Aviso da Sala durante a negociação: diz até quando a parte da vez precisa responder e o que
+// ela pode fazer (aceitar, contrapropor, recusar ou encerrar). Fora da negociação, nada.
 export function NegotiationDueNotice({
   contract: c,
   myId,
@@ -65,6 +67,7 @@ export function NegotiationDueNotice({
   );
 }
 
+// Termos de uma oferta: valor, prazo de entrega e a lista de marcos com valor e prazo de cada um.
 export function OfferTerms({ offer, mode }: { offer: ContractOffer; mode: PaymentMode }) {
   const { user } = useAuth();
   return (
@@ -97,6 +100,8 @@ export function OfferTerms({ offer, mode }: { offer: ContractOffer; mode: Paymen
   );
 }
 
+// Para o cliente em R$: compara a reserva atual com a da nova oferta e diz se mais dinheiro será
+// reservado da carteira ou se parte volta para o saldo disponível.
 export function ReserveNotice({ reserved, price }: { reserved: number; price: number }) {
   const delta = reserveDelta(reserved, price);
   return (

@@ -10,6 +10,7 @@ export const GRANULARITY_WORD: Record<FinanceGranularity, string> = {
 const DAY_MS = 86_400_000;
 /** "2026-09-14" → "14/09". */
 const ddmm = (day: string): string => `${day.slice(8)}/${day.slice(5, 7)}`;
+// Soma n dias a um dia "AAAA-MM-DD" (em UTC) e devolve no mesmo formato.
 const plusDays = (day: string, n: number): string =>
   new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 
@@ -21,6 +22,7 @@ export const bucketLabel = (b: string): string =>
 export const bucketFullLabel = (b: string, granularity: FinanceGranularity): string =>
   granularity === 'week' ? `${ddmm(b)} a ${ddmm(plusDays(b, 6))}` : bucketLabel(b);
 
+// Converte um instante em milissegundos para o dia "AAAA-MM-DD" (em UTC).
 const isoDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 /**

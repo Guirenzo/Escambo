@@ -49,6 +49,8 @@ interface Grab {
 /** Para onde o foco volta depois de um render que mexeu nos nós. */
 type Refocus = { kind: 'grip'; id: number } | { kind: 'give-back'; el: HTMLElement };
 
+// Hook da pega pelo teclado: recebe a lista gravada e devolve a ordem a mostrar (a prévia),
+// o id pego, se está ocupado, cancel e os props da alça. Grava pelo onCommit, com os ids.
 export function useKeyboardSort<T extends { id: number; title: string }>({
   items,
   listRef,
@@ -111,13 +113,17 @@ export function useKeyboardSort<T extends { id: number; title: string }>({
    */
   const justCancelled = useRef(false);
 
+  // Escreve a frase na região viva (pelo onAnnounce mais recente).
   const announce = useCallback((text: string) => state.current.onAnnounce(text), []);
 
+  // Larga a pega e guarda para onde o foco deve voltar no próximo render.
   const clear = useCallback((next: Refocus | null): void => {
     refocus.current = next;
     setGrab(null);
   }, []);
 
+  // Cancela a pega ainda não solta: anuncia que o item continua no lugar e devolve o foco
+  // (para restore, se veio, senão para a alça).
   const cancel = useCallback(
     (restore?: HTMLElement | null, fromPointer = false): void => {
       const { grab: g, items: list, at: spot } = state.current;
@@ -180,6 +186,8 @@ export function useKeyboardSort<T extends { id: number; title: string }>({
     }
   });
 
+  // Pega o item: recusa se já há pega, se o arraste está ativo, se a lista tem menos de 2 ou
+  // se linhas ainda assentam; senão marca a pega e anuncia.
   const startGrab = useCallback(
     (item: T): void => {
       const { grab: g, items: list } = state.current;
@@ -196,6 +204,8 @@ export function useKeyboardSort<T extends { id: number; title: string }>({
     [blocked, listRef, announce],
   );
 
+  // Leva a linha pega ao destino. Na ponta só anuncia; senão muda a prévia, pede o foco de
+  // volta na alça e anuncia a posição.
   const moveTarget = useCallback(
     (target: number): void => {
       const { grab: g, at: spot, items: list } = state.current;
@@ -213,6 +223,8 @@ export function useKeyboardSort<T extends { id: number; title: string }>({
     [announce],
   );
 
+  // Solta: no mesmo lugar só anuncia e larga; em outro lugar anuncia, marca como gravando e
+  // chama onCommit com os ids na ordem nova.
   const drop = useCallback((): void => {
     const { grab: g, at: spot, items: list } = state.current;
     if (!g || g.committed || !spot) return;
@@ -237,6 +249,7 @@ export function useKeyboardSort<T extends { id: number; title: string }>({
     (item: T) => ({
       'data-grab': item.id,
       'aria-pressed': grabbedId === item.id,
+      // Espaço ou Enter pegam e soltam; com o item na mão, Esc cancela e setas, Home e End movem.
       onKeyDown: (e: ReactKeyboardEvent<HTMLElement>): void => {
         const { grab: g, at: spot, items: list } = state.current;
         const holding = g !== null && !g.committed;

@@ -16,6 +16,7 @@ import {
 
 /** Login com Google (RF-002): as bordas HTTP. As regras estão em google.service.ts. */
 
+// IP e navegador da requisição: vão para a auditoria e para a sessão aberta pelo Google.
 function context(req: Request) {
   return { ip: req.ip ?? null, userAgent: req.headers['user-agent'] ?? null };
 }

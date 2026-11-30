@@ -55,6 +55,8 @@ export function CpfCard() {
   );
 }
 
+// Conteúdo do cartão conforme a situação do CPF: já validado (mascarado), validação indisponível,
+// sem perfil de freelancer ainda, ou o formulário para validar.
 function CpfContent({ status }: { status: CpfStatus }) {
   if (status.verified) {
     return (
@@ -108,6 +110,7 @@ function CpfContent({ status }: { status: CpfStatus }) {
   return <CpfForm required={status.required} />;
 }
 
+// Formulário com CPF (com máscara enquanto digita) e data de nascimento para validar o CPF.
 function CpfForm({ required }: { required: boolean }) {
   const verify = useVerifyCpf();
   const toast = useToast();
@@ -116,6 +119,8 @@ function CpfForm({ required }: { required: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const cpfRef = useRef<HTMLInputElement>(null);
 
+  // Clique em "Validar CPF": confere os dígitos aqui mesmo; se estão certos, chama
+  // PUT /profiles/me/cpf (useVerifyCpf). Erro aparece embaixo do campo.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     setError(null);

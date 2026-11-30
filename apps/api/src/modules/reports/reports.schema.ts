@@ -12,12 +12,14 @@ export const REPORT_TARGETS = [
 /** Alvos que são imagem (ADR 39): a moderação pode remover a imagem e impedir que ela volte. */
 export const IMAGE_TARGETS = ['avatar', 'portfolio_item'] as const;
 export type ImageTarget = (typeof IMAGE_TARGETS)[number];
+// Diz se o alvo é de imagem: 'avatar' ou 'portfolio_item'.
 export const isImageTarget = (t: string): t is ImageTarget =>
   (IMAGE_TARGETS as readonly string[]).includes(t);
 
 /** Alvos de texto (ADR 44): a moderação pode tirar a avaliação ou a mensagem do ar. */
 export const TEXT_TARGETS = ['review', 'message'] as const;
 export type TextTarget = (typeof TEXT_TARGETS)[number];
+// Diz se o alvo é de texto: 'review' ou 'message'.
 export const isTextTarget = (t: string): t is TextTarget =>
   (TEXT_TARGETS as readonly string[]).includes(t);
 

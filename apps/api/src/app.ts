@@ -92,6 +92,7 @@ export function createApp() {
   app.use(
     pinoHttp({
       logger,
+      // Usa o X-Request-Id que veio no pedido ou gera um UUID, e devolve esse id na resposta.
       genReqId: (req, res) => {
         const existing = req.headers['x-request-id'];
         const id = (Array.isArray(existing) ? existing[0] : existing) ?? randomUUID();
@@ -104,6 +105,7 @@ export function createApp() {
       // Login com Google (RF-002): o código e o state da volta (query), o código de uso único do
       // web e os valores da ida (Location) e o estado da ida (Set-Cookie) saem censurados do log.
       serializers: httpLogSerializers,
+      // Nível do log: erro ou status 5xx em error, 401 e 403 em warn, o resto em info.
       customLogLevel: (_req, res, err) => {
         if (err || res.statusCode >= 500) return 'error';
         if (res.statusCode === 401 || res.statusCode === 403) return 'warn';

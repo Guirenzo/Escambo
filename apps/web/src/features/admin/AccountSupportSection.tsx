@@ -27,6 +27,7 @@ const STATUS_LABEL: Record<UserStatus, string> = {
 const REASON_MIN = 10;
 const REASON_MAX = 500;
 
+// Diz se o erro da busca é um 404, ou seja, nenhuma conta com aquele e-mail.
 const isNotFound = (er: unknown): boolean => (er as { status?: unknown } | null)?.status === 404;
 
 /**
@@ -44,6 +45,8 @@ export function AccountSupportSection() {
   const lookup = useAdminAccountLookup(email);
   const resultId = useId();
 
+  // Botão Buscar: guarda o e-mail, o que liga a consulta GET /api/admin/users/lookup
+  // (useAdminAccountLookup). Se é o mesmo e-mail da última busca, só refaz a consulta.
   function search(e: FormEvent): void {
     e.preventDefault();
     const target = draft.trim();
@@ -243,12 +246,15 @@ function ReasonModal({
   const hintId = useId();
   const errorId = useId();
 
+  // Mostra o erro; se o problema é o motivo, marca o campo como inválido e põe o foco nele.
   function fail(message: string, onField: boolean): void {
     setError(message);
     setInvalid(onField);
     if (onField) reasonRef.current?.focus();
   }
 
+  // Confirmar: exige motivo com pelo menos REASON_MIN (10) caracteres e chama run, que faz o POST
+  // de reset (2FA ou CPF). Deu certo: aviso de sucesso e fecha; erro da API aparece no formulário.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     const text = reason.trim();

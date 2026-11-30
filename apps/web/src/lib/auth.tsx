@@ -60,6 +60,9 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 
+// Provedor da sessão (envolve o app no main.tsx): guarda o usuário logado e entrega a todas
+// as telas login, 2FA, Google, cadastro e logout pelo contexto. `generation` conta as trocas de
+// sessão: resposta que chega depois de outra troca é descartada.
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<PublicUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -68,11 +71,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const statusGeneration = useRef(0);
   const refreshingUser = useRef<Promise<void> | null>(null);
 
+  // Relê o usuário (GET /api/auth/me). Chamadas juntas dividem a mesma busca; se a sessão mudou
+  // no meio, descarta a resposta; se chegou um status novo no meio, mantém esse status.
   const refreshUser = useCallback(async (): Promise<void> => {
     if (!getToken() && !getRefreshToken()) return;
     if (refreshingUser.current) return refreshingUser.current;
     const session = generation.current;
     const status = statusGeneration.current;
+    // A busca em si; fica em refreshingUser para quem chamar junto esperar a mesma.
     const request = (async () => {
       try {
         const next = await api.me();
@@ -118,6 +124,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // O client HTTP avisa quando a renovação falha (refresh token vencido/revogado).
   useEffect(() => {
+    // Sessão acabou: descarta respostas em andamento, zera o usuário e desliga o socket.
     const onExpired = (): void => {
       generation.current += 1;
       refreshingUser.current = null;
@@ -130,6 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Cabeçalho HTTP e Socket.IO mantêm a tela coerente com a moderação sem derrubar suspensos.
   useEffect(() => {
+    // Status novo da conta: banida apaga a sessão e sai; outro status só atualiza o usuário.
     const onStatus = (event: Event): void => {
       const status = (event as CustomEvent<unknown>).detail;
       if (!isAccountStatus(status) || (!getToken() && !getRefreshToken())) return;
@@ -148,6 +156,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // A API recusou uma ação por e-mail não confirmado (RF-006): a tela achava que estava confirmado
   // (sessão antiga), então passa a mostrar os avisos no lugar das ações críticas.
   useEffect(() => {
+    // Marca o usuário como e-mail não confirmado (se a tela ainda o tinha como confirmado).
     const onUnverified = (): void => {
       if (!getToken() && !getRefreshToken()) return;
       setUser((current) =>
@@ -158,15 +167,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(EMAIL_UNVERIFIED_EVENT, onUnverified);
   }, []);
 
+  // Com usuário logado: ouve o status da conta pelo socket e relê o usuário ao voltar o foco,
+  // quando a aba fica visível e a cada 30 s.
   const userId = user?.id;
   useEffect(() => {
     if (userId === undefined) return;
     const socket = getSocket();
+    // Status vindo do socket (account:status): repassa como o mesmo evento do cabeçalho HTTP.
     const onStatus = (payload: { status?: unknown }): void => {
       if (isAccountStatus(payload?.status)) {
         window.dispatchEvent(new CustomEvent(ACCOUNT_STATUS_EVENT, { detail: payload.status }));
       }
     };
+    // Relê o usuário só se a aba não está escondida.
     const refreshVisible = (): void => {
       if (document.visibilityState !== 'hidden') void refreshUser();
     };
@@ -182,6 +195,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [userId, refreshUser]);
 
+  // Entra com e-mail e senha (api.login, POST /api/auth/login). Com 2FA devolve o pedido do
+  // segundo fator; sem 2FA guarda os tokens, põe o usuário e devolve null. Erro: guarda e relança.
   async function login(input: LoginRequest): Promise<MfaChallenge | null> {
     const session = ++generation.current;
     refreshingUser.current = null;
@@ -209,6 +224,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.user);
   }
 
+  // Troca o código da volta do Google (POST /api/auth/google/exchange). 2FA ou cadastro por
+  // concluir voltam para a tela; senão guarda a sessão e o usuário e devolve null.
   async function loginWithGoogle(
     code: string,
   ): Promise<MfaChallenge | GoogleSignupChallenge | null> {
@@ -223,6 +240,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return null;
   }
 
+  // Conclui a conta vinda do Google (POST /api/auth/google/signup), com o fuso do aparelho,
+  // e já entra com a sessão que voltou.
   async function completeGoogleSignup(input: GoogleSignupRequest): Promise<void> {
     const session = ++generation.current;
     refreshingUser.current = null;
@@ -234,6 +253,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.user);
   }
 
+  // Cadastra (POST /api/auth/register) com o fuso do aparelho e em seguida faz o login com o
+  // mesmo e-mail e senha. Erro: guarda a mensagem e relança.
   async function register(input: RegisterRequest): Promise<void> {
     setError(null);
     try {
@@ -288,6 +309,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// Hook que as telas usam para ler a sessão (user, login, logout...). Fora do AuthProvider dá erro.
 export function useAuth(): AuthState {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth deve ser usado dentro de <AuthProvider>');

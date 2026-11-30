@@ -13,6 +13,7 @@ export interface DropoutRow {
   readonly decision: 'excused' | 'upheld' | null;
 }
 
+// Início da janela de contagem: `now` menos DROPOUT_WINDOW_DAYS (60) dias.
 export const dropoutSince = (now: Date): Date =>
   new Date(now.getTime() - DROPOUT_WINDOW_DAYS * DAY);
 
@@ -60,6 +61,7 @@ export function withdrawalPreview(
   return { countAfter: count, alertUntil };
 }
 
+// Até quando o cliente pode confirmar que a desistência foi combinada: DROPOUT_AGREE_DAYS (7) dias.
 export const agreeUntil = (droppedAt: Date): Date =>
   new Date(droppedAt.getTime() + DROPOUT_AGREE_DAYS * DAY);
 

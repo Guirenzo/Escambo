@@ -42,12 +42,15 @@ export type OfferWalletEffect = WalletEffect & {
   reason: 'hold' | 'hold_release';
 };
 
+// Confere o número da oferta: inteiro de 1 a MAX_OFFERS (5). Fora disso, lança RangeError.
 function assertSeq(seq: number): void {
   if (!Number.isInteger(seq) || seq < 1 || seq > MAX_OFFERS) {
     throw new RangeError('O número da oferta deve ser um inteiro de 1 a 5');
   }
 }
 
+// Converte reais em centavos inteiros (ex.: 10.5 vira 1050). Recusa valor abaixo do mínimo,
+// acima de MAX_AMOUNT ou com fração de centavo (RangeError com o label no texto).
 function cents(value: number, label: string, minimum = 0): number {
   const n = Math.round(value * 100);
   // A tolerância cobre a representação binária de valores grandes com dois decimais,
@@ -64,6 +67,8 @@ function cents(value: number, label: string, minimum = 0): number {
   return n;
 }
 
+// Lê um DECIMAL do banco (texto como "100.50" ou número) e devolve number.
+// Texto fora do formato (até duas casas) ou número inválido lança RangeError.
 function decimal(value: string | number, label: string): number {
   if (typeof value === 'string' && !/^\d+(?:\.\d{1,2})?$/.test(value)) {
     throw new RangeError(`${label}: decimal inválido`);
@@ -73,6 +78,7 @@ function decimal(value: string | number, label: string): number {
   return result;
 }
 
+// Confere o percentual da taxa: de 0 a 50, com até duas casas decimais; senão, RangeError.
 function assertPercentage(pct: number): void {
   if (
     !Number.isFinite(pct) ||
@@ -84,12 +90,14 @@ function assertPercentage(pct: number): void {
   }
 }
 
+// Converte Date ou texto de data em milissegundos; data inválida lança RangeError.
 function instant(value: Date | string, label: string): number {
   const time = value instanceof Date ? value.getTime() : Date.parse(value);
   if (!Number.isFinite(time)) throw new RangeError(`${label}: data inválida`);
   return time;
 }
 
+// Igual ao instant, mas aceita null (sem prazo) e devolve null nesse caso.
 const nullableInstant = (value: Date | string | null): number | null =>
   value === null ? null : instant(value, 'Prazo');
 
@@ -99,20 +107,24 @@ export function turnOf(seq: number): NegotiationTurn {
   return seq % 2 === 1 ? 'freelancer' : 'client';
 }
 
+// Quem fez a oferta número seq: o contrário de quem responde (ímpar = cliente, par = freelancer).
 export function madeByOf(seq: number): NegotiationTurn {
   return turnOf(seq) === 'freelancer' ? 'client' : 'freelancer';
 }
 
+// Rodada da negociação: ofertas 1 e 2 são a rodada 1, 3 e 4 a rodada 2, e a 5 a rodada 3.
 export function roundOf(seq: number): 1 | 2 | 3 {
   assertSeq(seq);
   return Math.ceil(seq / 2) as 1 | 2 | 3;
 }
 
+// Ainda cabe contraproposta? Só enquanto a oferta atual for menor que MAX_OFFERS (5).
 export function canCounter(seq: number): boolean {
   assertSeq(seq);
   return seq < MAX_OFFERS;
 }
 
+// Quantas contrapropostas ainda restam para quem está na vez (ex.: na oferta 1, sobram 2).
 export function countersLeft(seq: number): number {
   assertSeq(seq);
   return Math.ceil((MAX_OFFERS - seq) / 2);
@@ -178,6 +190,7 @@ export function offerTerms(params: {
   mode: 'cash' | 'credits';
   milestones?: readonly OfferMilestoneInput[];
 }): OfferTerms {
+  // 1. Confere preço (mínimo R$ 10), percentual e modo; créditos são inteiros e sem taxa.
   const priceCents = cents(params.price, 'Preço', 10);
   assertPercentage(params.pct);
   if (params.mode !== 'cash' && params.mode !== 'credits')
@@ -186,9 +199,11 @@ export function offerTerms(params: {
   if (credits && (!Number.isInteger(params.price) || params.pct !== 0)) {
     throw new RangeError('Créditos são inteiros e não cobram taxa');
   }
+  // 2. Taxa e líquido do freelancer em centavos (em créditos, a taxa é zero).
   const feeCents = credits ? 0 : cents(money((params.price * params.pct) / 100), 'Taxa');
   const netCents = priceCents - feeCents;
   let milestones: OfferMilestoneTerms[] | null = null;
+  // 3. Com marcos: de 2 a 10, ids únicos, soma igual ao preço e o líquido rateado por marco.
   if (params.milestones !== undefined) {
     if (params.milestones.length < 2 || params.milestones.length > 10) {
       throw new RangeError('A oferta por marcos precisa ter de 2 a 10 marcos');

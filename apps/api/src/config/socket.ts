@@ -73,6 +73,7 @@ export function createSocketServer(httpServer: HttpServer): Server {
     }
   });
 
+  // Cada conexão aceita: entra na sala pessoal e passa a ouvir contract:join e message:send.
   io.on('connection', (socket) => {
     const uid = (socket.data as SocketData).uid;
     // Sala pessoal: notificações e eventos do usuário chegam em qualquer tela.

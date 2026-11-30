@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 /** Código do 403 das rotas /admin quando o servidor exige 2FA e a conta ainda não ativou. */
 export const MFA_REQUIRED = 'mfa_required';
 
+// Diz se o erro da API é o 403 "mfa_required" (o painel então mostra o MfaRequiredCard).
 export const isMfaRequired = (er: unknown): boolean =>
   (er as { code?: unknown } | null)?.code === MFA_REQUIRED;
 

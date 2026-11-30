@@ -24,6 +24,7 @@ export function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () =
     titleRef.current?.focus();
   }, []);
 
+  // Botão "Copiar códigos": copia os códigos, um por linha, para a área de transferência.
   async function copy(): Promise<void> {
     try {
       await navigator.clipboard.writeText(codes.join('\n'));
@@ -33,6 +34,7 @@ export function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () =
     }
   }
 
+  // Botão "Baixar .txt": monta o texto com os códigos e o e-mail da conta e baixa o arquivo.
   function download(): void {
     const text = recoveryCodesText(codes, user?.email, new Date());
     saveBlob(

@@ -628,6 +628,8 @@ export const contractsRepository = {
     return res.affectedRows > 0;
   },
 
+  // Histórico de status da contratação (de, para, nota e data), na ordem em que aconteceu.
+  // Usado pelo getById do service para montar a linha do tempo.
   async listHistory(contractId: number): Promise<HistoryRow[]> {
     const [rows] = await pool.query<HistoryRow[]>(
       `SELECT old_status, new_status, note, created_at

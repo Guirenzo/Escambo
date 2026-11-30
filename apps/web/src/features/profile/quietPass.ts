@@ -13,12 +13,14 @@ export const QUIET_PASS_TEXT: Record<
     label: 'Prazo vencido num trabalho que você entrega',
     hint: 'Sai na hora, com a hora-limite para agir antes da mediação automática, e vai ao serviço de push com prioridade alta. O resto espera.',
     on: 'Pronto: prazo vencido num trabalho que você entrega sai na hora, mesmo no silêncio.',
+    // Mensagem ao desmarcar; recebe a hora em que o silêncio termina.
     off: (end) =>
       `Pronto: prazo vencido num trabalho que você entrega também espera, e vem primeiro no aviso das ${end}.`,
     phrase: 'prazo vencido num trabalho que você entrega',
   },
 };
 
+// As categorias na ordem em que aparecem na tela (a ordem das chaves de QUIET_PASS_TEXT).
 export const QUIET_PASS_ORDER = Object.keys(QUIET_PASS_TEXT) as QuietPassCategory[];
 
 /** O que vem marcado quando quem entrega trabalho liga o silêncio e ainda não escolheu. */

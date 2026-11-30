@@ -14,6 +14,8 @@ import { useSupportActions, useSupportTicket, useSupportTickets } from '../../li
 import { useToast } from '../../lib/toast';
 import { SUPPORT_CATEGORY, SUPPORT_PRIORITY, SUPPORT_STATUS, supportError } from './support';
 
+// Modal "Abrir chamado": a pessoa escolhe a categoria e preenche assunto, número da contratação
+// (obrigatório em "Atendimento sobre uma contratação") e descrição.
 function OpenTicket({
   onClose,
   onCreated,
@@ -29,6 +31,8 @@ function OpenTicket({
   const [error, setError] = useState('');
   const sending = useRef(false);
 
+  // Botão "Enviar chamado": exige assunto com 3+ e descrição com 10+ caracteres, faz
+  // POST /api/support/tickets e abre o chamado criado. O sending.current evita envio duplo.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     if (sending.current) return;
@@ -126,6 +130,8 @@ function OpenTicket({
   );
 }
 
+// Painel do chamado selecionado: busca o chamado (GET /api/support/tickets/:id, ou a rota /admin)
+// e mostra a conversa, os controles do admin e o formulário de resposta. Atualiza a cada 30 s.
 function Conversation({ id, admin }: { id: number; admin: boolean }) {
   const detail = useSupportTicket(id, admin);
   const actions = useSupportActions(admin);
@@ -136,6 +142,8 @@ function Conversation({ id, admin }: { id: number; admin: boolean }) {
   const sending = useRef(false);
   const ticket = detail.data?.pages[0];
   const pending = actions.reply.isPending || actions.close.isPending || actions.update.isPending;
+  // Junta as mensagens de todas as páginas sem repetir (pelo id), em ordem, e esconde as notas
+  // internas de quem não é admin.
   const messages = [
     ...new Map(
       (detail.data?.pages.flatMap((p) => p.messages) ?? [])
@@ -144,6 +152,9 @@ function Conversation({ id, admin }: { id: number; admin: boolean }) {
     ).values(),
   ].sort((a, b) => a.id - b.id);
 
+  // "Enviar mensagem" e "Responder e resolver": POST /api/support/tickets/:id/messages (titular) ou
+  // /api/admin/support/tickets/:id/messages (admin, com nota interna e resolver). Não envia texto
+  // vazio, com outro envio em curso, se a conta do titular foi apagada nem nota interna resolvendo.
   async function reply(resolve: boolean): Promise<void> {
     if (
       !message.trim() ||
@@ -175,6 +186,7 @@ function Conversation({ id, admin }: { id: number; admin: boolean }) {
       sending.current = false;
     }
   }
+  // Admin troca a prioridade ou a situação nos seletores: PATCH /api/admin/support/tickets/:id.
   async function update(
     body: Parameters<typeof actions.update.mutateAsync>[0]['body'],
   ): Promise<void> {
@@ -190,6 +202,7 @@ function Conversation({ id, admin }: { id: number; admin: boolean }) {
       sending.current = false;
     }
   }
+  // Botão "Encerrar chamado" (só o titular vê): POST /api/support/tickets/:id/close.
   async function close(): Promise<void> {
     if (pending || sending.current || ticket?.ownerDeleted) return;
     setError('');
@@ -205,6 +218,8 @@ function Conversation({ id, admin }: { id: number; admin: boolean }) {
     }
   }
 
+  // Desenha o chamado carregado: cabeçalho (protocolo, situação), seletores do admin, botão de
+  // mensagens anteriores, a lista de mensagens e, se o chamado não foi encerrado, a resposta.
   function conversation(t: SupportTicketDetail) {
     return (
       <div className="stack">
@@ -444,6 +459,7 @@ export function SupportDesk({ admin = false }: { admin?: boolean }) {
   const [status, setStatus] = useState<SupportStatus | ''>('');
   const [opening, setOpening] = useState(false);
   const list = useSupportTickets({ page, limit: 20, ...(status ? { status } : {}) }, admin);
+  // Abre um chamado pondo ?ticket=<id> na URL (/suporte, ou /admin#suporte no painel da equipe).
   const select = (ticketId: number): void => {
     void navigate(`${admin ? '/admin' : '/suporte'}?ticket=${ticketId}${admin ? '#suporte' : ''}`);
   };

@@ -18,4 +18,5 @@ export function AccountAccessProvider({
   );
 }
 
+// Devolve true quando a conta está suspensa (o AccountAccessProvider calcula pelo status).
 export const useReadOnlyAccount = (): boolean => useContext(AccountAccessContext);

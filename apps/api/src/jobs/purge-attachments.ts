@@ -22,10 +22,13 @@ export interface PurgeOptions {
   trigger?: 'job' | 'admin';
 }
 
+// Chamada pelo scheduler (trigger 'job') ou pelo painel admin (force). Sem force, confere a hora e
+// a trava do dia; depois apaga pelo prazo de retenção, grava o registro e devolve o resumo.
 export async function runPurgeAttachments(
   opts: PurgeOptions = {},
 ): Promise<PurgeAttachmentsResult> {
   const now = opts.now ?? new Date();
+  // Resultado de rodada pulada: só o prazo de retenção e o motivo, sem nada apagado.
   const skip = async (
     reason: NonNullable<PurgeAttachmentsResult['skipped']>,
   ): Promise<PurgeAttachmentsResult> => ({

@@ -19,6 +19,8 @@ import {
 import { partyOf } from './actions';
 import { useContractNow } from './useContractNow';
 
+// Modal da Sala para a contraproposta (cliente ou freelancer, na sua vez): edita valor, prazo,
+// valores e prazos dos marcos e a mensagem. Mostra a reserva (cliente) ou o líquido (freelancer).
 export function CounterOfferModal({
   contract,
   onClose,
@@ -62,12 +64,15 @@ export function CounterOfferModal({
   const estimatedNet = (Math.round(previewPrice * 100) - Math.round(previewPrice * pct)) / 100;
   const busy = send.isPending;
 
+  // Troca campos (valor ou prazo) do marco de posição `index` no rascunho.
   const changeMilestone = (index: number, patch: Partial<(typeof draft.milestones)[number]>) =>
     setDraft({
       ...draft,
       milestones: draft.milestones.map((m, i) => (i === index ? { ...m, ...patch } : m)),
     });
 
+  // Envio do formulário: se o rascunho é válido, a vez é sua e (cliente em R$) o saldo basta, chama
+  // POST /contracts/:id/offers (useCounterOffer) e avisa até quando o outro tem para responder.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     if (!prepared.body || !active || busy || (client && !credits && (!wallet.data || missing > 0)))

@@ -117,9 +117,13 @@ export function alertTitle(
     : title;
 }
 
+// Job dos alertas de busca salva (scheduler). Junta as buscas vencidas de cada fuso, procura os
+// serviços novos de cada uma, notifica o dono e avança o cursor.
+// Devolve quantas conferiu e os ids avisados e com falha.
 export async function runSavedSearchAlerts(
   now: Date = new Date(),
 ): Promise<SavedSearchAlertsResult> {
+  // 1. Fim da janela no segundo cheio e as buscas vencidas, fuso por fuso.
   const until = new Date(Math.floor(now.getTime() / SECOND) * SECOND);
   // Um fuso por vez (ADR 46): o limite diário depende do dia e da hora locais de cada fuso.
   const due: SavedSearchRow[] = [];
@@ -135,6 +139,7 @@ export async function runSavedSearchAlerts(
 
   for (const s of due) {
     try {
+      // 2. Serviços criados em [cursor, until) que casam com a busca, fora os do próprio dono.
       const rows = await servicesRepository.list({
         ...toListFilters(parseFilters(s.filters)),
         q: s.query?.trim() || undefined,
@@ -145,6 +150,7 @@ export async function runSavedSearchAlerts(
         limit: MATCHES_SHOWN + 1,
         offset: 0,
       });
+      // 3. Achou algo: notifica com até MATCHES_SHOWN serviços. Sempre avança o cursor.
       if (rows.length > 0) {
         const shown = rows.slice(0, MATCHES_SHOWN);
         // Best-effort (nunca lança): uma falha ao gravar a notificação não segura o cursor.

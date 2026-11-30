@@ -7,6 +7,7 @@ import { displayName } from './format';
  * pessoa não esperar a volta do servidor para saber que errou um dígito.
  */
 
+// Calcula um dígito verificador do CPF a partir dos n primeiros dígitos (n = 9 ou 10).
 const cpfDigit = (digits: string, n: number): number => {
   let sum = 0;
   for (let i = 0; i < n; i++) sum += Number(digits[i]) * (n + 1 - i);

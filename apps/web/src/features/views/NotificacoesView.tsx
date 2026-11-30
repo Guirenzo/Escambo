@@ -46,6 +46,7 @@ export function notificationLook(type: string): { Icon: LucideIcon; tone: string
 
 /** "Hoje", "Ontem", "Últimos 7 dias" ou "Anteriores": o grupo de cada notificação. */
 export function notificationGroup(iso: string, now: Date = new Date()): string {
+  // Meia-noite (hora local) do dia da data, para contar dias de calendário e não de 24 h.
   const start = (d: Date): number => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((start(now) - start(new Date(iso))) / 86_400_000);
   if (days <= 0) return 'Hoje';
@@ -54,6 +55,9 @@ export function notificationGroup(iso: string, now: Date = new Date()): string {
   return 'Anteriores';
 }
 
+// Tela de Notificações (rota /notificacoes): lista agrupada por dia (GET /notifications, que
+// recarrega a cada 30 s). Clicar numa não lida marca como lida (POST /notifications/:id/read);
+// o botão do topo marca todas (POST /notifications/read-all). Conta só leitura não marca nada.
 export function NotificacoesView() {
   const readOnly = useReadOnlyAccount();
   const notifications = useNotifications();

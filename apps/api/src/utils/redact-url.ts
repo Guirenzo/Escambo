@@ -14,6 +14,7 @@ const PARAM_VALUE = new RegExp(`([?&](?:${SECRET_PARAMS.join('|')})=)[^&#]*`, 'g
 const LOCATION_VALUE = /([?&#](?:code|state|nonce|code_challenge|codigo)=)[^&#]*/g;
 const STATE_COOKIE_VALUE = /(escambo_google=)[^;]*/g;
 
+// Diz se o endereço é de uma rota do login com Google (/api/auth/google/).
 const isGooglePath = (url: string): boolean => url.startsWith(GOOGLE_PATH);
 
 /** O endereço com `code` e `state` censurados, se for uma rota do Google; senão, igual. */
@@ -56,12 +57,14 @@ export function redactOAuthHeaders(headers: unknown): unknown {
  * do pino (url, query, headers) e devolvem com os valores do fluxo do Google censurados.
  */
 export const httpLogSerializers = {
+  // Pedido no log: censura a query e a URL.
   req<T extends { url?: string; query?: unknown }>(req: T): T {
     const url = req.url;
     req.query = redactOAuthQuery(url, req.query);
     req.url = redactOAuthUrl(url);
     return req;
   },
+  // Resposta no log: censura o Location e o Set-Cookie.
   res<T extends { headers?: unknown }>(res: T): T {
     res.headers = redactOAuthHeaders(res.headers);
     return res;

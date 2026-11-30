@@ -24,6 +24,7 @@ export async function recoverDeliveryRules(
   id: number,
   lockedRow?: DeliveryRuleContract,
 ) {
+  // 1. Lê a contratação (se não veio travada) e só segue nos status com entrega possível.
   const counts = { firstDelivery: 0, deliveryDisputeSnapshot: 0, milestoneDisputeSnapshot: 0 };
   let contract = lockedRow;
   if (!contract) {
@@ -42,6 +43,7 @@ export async function recoverDeliveryRules(
     )
   )
     return empty;
+  // 2. Junta as datas de entrega registradas: entregas, histórico e marcos.
   const [recorded] = await conn.query<RowDataPacket[]>(
     `SELECT (SELECT MIN(d.created_at) FROM deliveries d WHERE d.contract_id = :id) AS d_at,
             (SELECT MIN(h.created_at) FROM contract_status_history h WHERE h.contract_id = :id
@@ -59,6 +61,7 @@ export async function recoverDeliveryRules(
     ...milestones.map((m) => m.delivered_at),
   ] as (Date | null)[];
   if (!contract.first_delivery_at && !dates.some(Boolean)) return { ...empty, milestones };
+  // 3. Grava a primeira entrega, se ainda está vazia.
   const first = firstDeliveryAt(contract.first_delivery_at, dates, new Date(0));
   if (!contract.first_delivery_at) {
     const [updated] = await conn.query<ResultSetHeader>(
@@ -68,6 +71,7 @@ export async function recoverDeliveryRules(
     );
     counts.firstDelivery = updated.affectedRows;
   }
+  // 4. Sem marcos: grava a abertura da disputa da entrega única, se ainda está vazia.
   let opens = contract.delivery_dispute_opens_at ?? null;
   if (!milestones.length && !opens) {
     opens = deliveryDisputeOpensAt(first, contract.approval_due_at);
@@ -78,6 +82,7 @@ export async function recoverDeliveryRules(
     );
     counts.deliveryDisputeSnapshot = updated.affectedRows;
   }
+  // 5. Marcos entregues sem a abertura gravada: grava a de cada um.
   for (const milestone of milestones) {
     if (
       milestone.dispute_opens_at ||

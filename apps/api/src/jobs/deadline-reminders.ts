@@ -57,9 +57,12 @@ async function* pages(
   logger.warn({ kind }, 'lembretes: teto de páginas na rodada; o resto fica para a próxima');
 }
 
+// Job dos lembretes de prazo (scheduler). Envia os lembretes antes do vencimento e os avisos de
+// revisão parada; devolve o que foi enviado, o que espera o slot, as travas perdidas e as falhas.
 export async function runDeadlineReminders(
   now: Date = clock.now(),
 ): Promise<DeadlineRemindersResult> {
+  // 1. Fusos em que é dia agora; se não há nenhum, devolve o resultado vazio.
   const zones = dayZones(now);
   const result: DeadlineRemindersResult = {
     zones,
@@ -80,6 +83,8 @@ export async function runDeadlineReminders(
   if (zones.length === 0) return result;
 
   let graceHours: number | null = null;
+  // Roda um envio: ids devolvidos vão para sent; lista vazia conta como trava perdida (lost);
+  // erro guarda o id da contratação em failed e vai ao log.
   const attempt = async (contractId: number, kind: ReminderKind, run: () => Promise<number[]>) => {
     try {
       const ids = await run();
@@ -91,6 +96,7 @@ export async function runDeadlineReminders(
     }
   };
 
+  // 2. Lembretes antes do vencimento: por tipo, confere o slot no fuso de quem recebe e envia.
   for (const kind of BEFORE_KINDS) {
     const recipient = REMINDERS[kind].recipient;
     // Os marcos da mesma contratação que vencem na rodada viram um aviso só.
@@ -116,6 +122,7 @@ export async function runDeadlineReminders(
             DEFAULT_DEADLINE_GRACE_HOURS,
           );
         }
+        // Troca o true/false do envio pela lista com o id do objeto lembrado, ou vazia.
         const one = async (ok: Promise<boolean>): Promise<number[]> =>
           (await ok) ? [c.entity_id] : [];
         await attempt(c.contract_id, kind, () =>

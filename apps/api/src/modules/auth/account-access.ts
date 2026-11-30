@@ -14,6 +14,9 @@ export interface CurrentAccount extends AccessIdentity {
   emailVerified: boolean;
 }
 
+// Confere o formato dos dados de dentro do JWT já verificado: uid inteiro positivo, sub (ulid)
+// preenchido e papel conhecido. Qualquer coisa fora disso vira 401. Devolve só esses 3 campos.
+// Quem chama: o middleware authenticate e o login do socket (config/socket.ts e realtime.ts).
 export function validateAccessIdentity(payload: unknown): AccessIdentity {
   const claims = payload as Partial<AccessIdentity> | null;
   if (
@@ -64,6 +67,8 @@ export async function currentAccount(identity: AccessIdentity): Promise<CurrentA
   };
 }
 
+// Barra ação de negócio de conta suspensa (só consulta): lança 403 'account_suspended'.
+// O authenticate só a chama quando a rota não está nas exceções de suspendedRequestAllowed.
 export function assertBusinessWrite(account: CurrentAccount): void {
   if (account.status === 'suspended') {
     throw new HttpError(

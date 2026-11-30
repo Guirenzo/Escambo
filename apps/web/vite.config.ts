@@ -30,6 +30,9 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
     css: false,
+    // Limite por teste: 15 s em vez dos 5 s padrão. Os testes que digitam letra por letra (ex.: o
+    // cadastro de empresa no LoginForm) passavam de 5 s com a máquina carregada e falhavam à toa.
+    testTimeout: 15_000,
     // Cobertura (ADR 59): todo arquivo de src conta, mesmo sem teste. A meta do Playbook para o
     // frontend é 25%; o piso aqui é mais alto, para a cobertura que existe não se desfazer aos poucos.
     coverage: {

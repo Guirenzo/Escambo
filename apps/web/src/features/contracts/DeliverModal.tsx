@@ -25,6 +25,7 @@ export function parseLinks(text: string): { links: string[]; invalid: string[] }
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
+  // true quando a linha é um endereço que abre com http: ou https:.
   const valid = (l: string): boolean => {
     try {
       const url = new URL(l);
@@ -65,6 +66,8 @@ export function DeliverModal({
       ? 'Entregar revisão'
       : 'Registrar entrega';
 
+  // Arquivos escolhidos no seletor: junta à lista só os que cabem (10 MB cada, até 10 arquivos e
+  // 24 MB somados); os outros viram um aviso de erro.
   function pick(list: FileList | null): void {
     if (!list || list.length === 0) return;
     const next = [...files];
@@ -88,6 +91,8 @@ export function DeliverModal({
     setFiles(next);
   }
 
+  // Clique em "Enviar entrega": confere os links e manda a entrega. Marco: POST
+  // /contracts/:id/milestones/:milestoneId/deliver; entrega única: POST /contracts/:id/deliver.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     const text = message.trim();

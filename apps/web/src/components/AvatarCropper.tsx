@@ -51,6 +51,8 @@ export function AvatarCropper({
   const view = useRef<HTMLDivElement | null>(null);
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
 
+  // Abre o arquivo escolhido: gera o bitmap já na orientação da câmera, a URL da prévia e o
+  // enquadramento inicial. Se o navegador não conseguir abrir, marca `failed`.
   useEffect(() => {
     let alive = true;
     const url = URL.createObjectURL(file);
@@ -70,6 +72,7 @@ export function AvatarCropper({
     };
   }, [file]);
 
+  // Libera a memória do bitmap antigo quando ele troca ou o modal fecha.
   useEffect(() => () => bitmap?.close(), [bitmap]);
 
   // Roda do mouse dá zoom sem rolar a página (o listener precisa ser não passivo).
@@ -84,15 +87,18 @@ export function AvatarCropper({
     return () => el.removeEventListener('wheel', onWheel);
   }, [bitmap]);
 
+  // Leva o zoom para o valor pedido (botões + e − e o controle deslizante).
   const zoomTo = (zoom: number): void => {
     if (bitmap) setCrop((c) => zoomCrop(bitmap, VIEW, c, zoom));
   };
 
+  // Começo do arraste (mouse ou dedo): prende o ponteiro na janela e guarda onde ele estava.
   function onPointerDown(e: PointerEvent<HTMLDivElement>): void {
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
   }
 
+  // Durante o arraste: move a foto o mesmo tanto que o ponteiro andou desde o último evento.
   function onPointerMove(e: PointerEvent<HTMLDivElement>): void {
     const d = drag.current;
     if (!d || d.id !== e.pointerId || !bitmap) return;
@@ -102,10 +108,12 @@ export function AvatarCropper({
     setCrop((c) => moveCrop(bitmap, VIEW, c, dx, dy));
   }
 
+  // Soltou ou cancelou o ponteiro: encerra o arraste.
   function onPointerUp(e: PointerEvent<HTMLDivElement>): void {
     if (drag.current?.id === e.pointerId) drag.current = null;
   }
 
+  // Teclado na janela de recorte: setas movem a foto 12 px; + ou = aproxima, - ou _ afasta.
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>): void {
     if (!bitmap) return;
     const move = MOVES[e.key];
@@ -121,9 +129,12 @@ export function AvatarCropper({
     }
   }
 
+  // Clique em "Usar foto": desenha o quadrado escolhido num canvas de até 512 px e entrega o
+  // arquivo ao onConfirm (quem abriu o recorte é que envia). Se não gerar imagem, mostra a falha.
   async function confirm(): Promise<void> {
     if (!bitmap) return;
     setSaving(true);
+    // 1. Calcula o quadrado da foto original que está na janela e o lado final.
     const r = cropRect(bitmap, VIEW, crop);
     const side = Math.max(1, Math.round(Math.min(IMAGE_MAX_SIDE.avatar, r.size)));
     const canvas = document.createElement('canvas');
@@ -132,8 +143,10 @@ export function AvatarCropper({
     const ctx = canvas.getContext('2d');
     let image: Blob | null = null;
     if (ctx) {
+      // 2. Desenha só esse quadrado, já reduzido, no canvas.
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(bitmap, r.sx, r.sy, r.size, r.size, 0, 0, side, side);
+      // 3. Gera o arquivo: tenta WebP; se o navegador não souber, usa JPEG (qualidade 0.9).
       const encode = (type: string): Promise<Blob | null> =>
         new Promise((resolve) => canvas.toBlob(resolve, type, 0.9));
       const webp = await encode('image/webp');
@@ -145,6 +158,8 @@ export function AvatarCropper({
   }
 
   const scale = bitmap ? cropScale(bitmap, VIEW, crop.zoom) : 1;
+  // Estilo (largura, altura e deslocamento) da foto numa caixa de `size` px: serve para a janela
+  // de recorte (280) e para as prévias de 64 e 32, na mesma proporção.
   const place = (size: number) =>
     bitmap
       ? {

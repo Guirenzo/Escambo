@@ -14,6 +14,7 @@ let frozenAt: number | null = null;
  * gravada como 12:00:06 não passaria no "já aconteceu?" da mesma rodada).
  */
 export const clock = {
+  // A hora atual (ou a dos testes: parada, ou deslocada), cortada no segundo cheio.
   now: (): Date => {
     const t = frozenAt ?? Date.now() + offsetMs;
     return new Date(Math.floor(t / 1000) * 1000);

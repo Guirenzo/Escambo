@@ -11,6 +11,7 @@ import {
 import { earningsRepository, type EarningTxRow } from './wallet.earnings.repository';
 import { periodRange } from './wallet.period';
 
+// Converte uma linha do extrato em EarningEntry (valor em número, data em Date) para a soma.
 const toEntry = (r: EarningTxRow): EarningEntry => ({
   id: r.id,
   amount: Number(r.amount),

@@ -31,6 +31,8 @@ export function ForgotPasswordView() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Enviar: POST /api/auth/forgot-password com o e-mail. Deu certo, troca o formulário pela
+  // mensagem "enviamos um link"; deu erro, mostra a mensagem embaixo do campo.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     setLoading(true);
@@ -103,6 +105,8 @@ export function ResetPasswordView() {
   const [mismatch, setMismatch] = useState(false);
   const [done, setDone] = useState(false);
 
+  // Salvar nova senha: as duas senhas precisam ser iguais. Manda token + senha para
+  // POST /api/auth/reset-password; deu certo, mostra o aviso e vai para /login em 2,5 s.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     setMismatch(password !== confirm);
@@ -199,6 +203,8 @@ export function ConfirmEmailChangeView() {
   const [message, setMessage] = useState('');
   const [result, setResult] = useState<{ email: string; kept: boolean } | null>(null);
 
+  // Clique em "Confirmar novo e-mail": POST /api/auth/confirm-email-change com o token do link.
+  // kept diz se esta aba continua logada (a API devolveu sessão nova); se sim, recarrega o usuário.
   async function confirm(): Promise<void> {
     setState('loading');
     try {
@@ -284,6 +290,8 @@ export function VerifyEmailView() {
   const [message, setMessage] = useState<string>(token ? '' : 'Link incompleto.');
   const ran = useRef(false);
 
+  // Ao abrir: manda o token para POST /api/auth/verify-email (uma vez só). Deu certo, mostra
+  // "E-mail confirmado" e recarrega o usuário (GET /api/auth/me); deu erro, mostra a mensagem.
   useEffect(() => {
     if (!token || ran.current) return;
     ran.current = true; // StrictMode monta duas vezes; o token é de uso único

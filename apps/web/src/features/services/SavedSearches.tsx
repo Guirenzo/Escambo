@@ -104,6 +104,8 @@ export function SaveSearchButton({
   const toast = useToast();
   const empty = !current.query && Object.keys(current.filters).length === 0;
 
+  // Clique em "Salvar busca": preenche o nome com o texto buscado, liga o alerta na frequência
+  // padrão e abre o modal.
   function start(): void {
     setName(current.query ?? '');
     setAlert(true);
@@ -111,6 +113,8 @@ export function SaveSearchButton({
     setOpen(true);
   }
 
+  // Envio do modal: cria a busca salva com POST /api/saved-searches (nome, texto, filtros, alerta
+  // e frequência). Deu certo: toast (com o aviso do alerta, se ligado) e fecha o modal.
   async function save(e: FormEvent): Promise<void> {
     e.preventDefault();
     try {
@@ -176,6 +180,8 @@ function EditSavedSearchModal({ search, onClose }: { search: SavedSearch; onClos
   const digestHour = useAuth().user?.digestHour;
   const toast = useToast();
 
+  // Envio do modal de edição: manda só os campos alterados com PATCH /api/saved-searches/:id.
+  // Sem nada mudado, só fecha o modal, sem chamar a API.
   async function save(e: FormEvent): Promise<void> {
     e.preventDefault();
     // Só vai o que mudou: sem religar o alerta, o PATCH não mexe no cursor.
@@ -240,6 +246,7 @@ export function SavedSearchesBar({ onApply }: { onApply: (s: SavedSearch) => voi
   const items = saved.data ?? [];
   if (items.length === 0) return null;
 
+  // Clique no sino: inverte alertEnabled com PATCH /api/saved-searches/:id e avisa num toast.
   async function toggle(s: SavedSearch): Promise<void> {
     try {
       await update.mutateAsync({ id: s.id, alertEnabled: !s.alertEnabled });
@@ -253,6 +260,7 @@ export function SavedSearchesBar({ onApply }: { onApply: (s: SavedSearch) => voi
     }
   }
 
+  // Clique no "×": apaga a busca salva com DELETE /api/saved-searches/:id; a lista recarrega.
   async function drop(s: SavedSearch): Promise<void> {
     try {
       await remove.mutateAsync(s.id);

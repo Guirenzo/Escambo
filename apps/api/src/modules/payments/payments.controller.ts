@@ -14,6 +14,7 @@ import {
 } from './payments.schema';
 import { paymentsService } from './payments.service';
 
+// Dados da requisição que vão para a auditoria: IP e navegador (user-agent).
 const audit = (req: Request) => ({
   ip: req.ip ?? null,
   userAgent: req.headers['user-agent'] ?? null,
@@ -105,6 +106,7 @@ export async function webhook(req: Request, res: Response): Promise<void> {
   res.json({ ok: true, applied: result.applied, status: result.deposit.status });
 }
 
+// Lê um cabeçalho da requisição; se ele veio repetido (lista), fica com o primeiro.
 const firstHeader = (req: Request, name: string): string | undefined => {
   const value = req.headers[name];
   return Array.isArray(value) ? value[0] : value;
@@ -129,6 +131,7 @@ function announcedId(req: Request): string | null {
  * e 502 se a API dele não responder (aí ele repete mais tarde, que é o que se quer).
  */
 export async function mercadoPagoWebhook(req: Request, res: Response): Promise<void> {
+  // 1. Sem token ou chave configurados: 503. Depois confere a assinatura (inválida: 401).
   if (!env.MERCADOPAGO_ACCESS_TOKEN || !env.MERCADOPAGO_WEBHOOK_SECRET) {
     throw new HttpError(503, 'Webhook do Mercado Pago não configurado', 'webhook_disabled');
   }
@@ -152,6 +155,7 @@ export async function mercadoPagoWebhook(req: Request, res: Response): Promise<v
     res.json({ ok: true, outcome: 'ignored' });
     return;
   }
+  // 2. O service consulta o pagamento e liquida; Mercado Pago fora do ar vira 502.
   let result: Awaited<ReturnType<typeof paymentsService.settleFromMercadoPago>>;
   try {
     result = await paymentsService.settleFromMercadoPago(dataId, {
@@ -168,6 +172,7 @@ export async function mercadoPagoWebhook(req: Request, res: Response): Promise<v
     }
     throw err;
   }
+  // 3. Registra na auditoria e responde 200 com o desfecho.
   void auditService.log({
     userId: null,
     action: 'payment_webhook',

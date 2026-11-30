@@ -56,6 +56,7 @@ export const FEATURED_BADGES_MAX = 3;
 export const normalizeDays = (days: number[] | null | undefined): string | null =>
   days ? JSON.stringify([...new Set(days)].sort((a, b) => a - b)) : null;
 
+// Converte a linha do banco (snake_case) no item de portfólio que a API devolve (camelCase).
 function toPortfolioItem(r: PortfolioRow): PortfolioItem {
   return {
     id: r.id,
@@ -67,6 +68,8 @@ function toPortfolioItem(r: PortfolioRow): PortfolioItem {
   };
 }
 
+// Monta o perfil de freelancer da resposta a partir da linha do banco: converte os números que
+// chegam como texto, lê os dias e períodos, calcula o "atende agora" e o Escambo Score.
 function toFreelancer(r: FreelancerRow): FreelancerProfile {
   return {
     fullName: r.full_name,
@@ -100,6 +103,7 @@ function toFreelancer(r: FreelancerRow): FreelancerProfile {
   };
 }
 
+// Converte a linha do perfil de cliente no formato da resposta (camelCase).
 function toClient(r: ClientRow): ClientProfile {
   return {
     fullName: r.full_name,
@@ -124,10 +128,13 @@ function toCompany(r: CompanyRow): CompanyProfile {
   };
 }
 
+// Erro 409 de CNPJ que já pertence a outra conta.
 const cnpjTaken = (): HttpError =>
   new HttpError(409, 'Este CNPJ já está em outra conta do Escambo.', 'cnpj_taken');
 
 export const profilesService = {
+  // PUT /profiles/freelancer: grava o perfil (cria na primeira vez) com os opcionais em null e
+  // "aceitando pedidos" ligado por padrão; dias e períodos vão normalizados. Devolve o salvo.
   async upsertFreelancer(userId: number, input: UpsertFreelancerInput): Promise<FreelancerProfile> {
     await profilesRepository.upsertFreelancer(userId, {
       fullName: input.fullName,
@@ -147,10 +154,13 @@ export const profilesService = {
 
   // ---------- Portfólio ----------
 
+  // Os trabalhos do portfólio do usuário, na ordem dele, já no formato da resposta.
   async listMyPortfolio(userId: number): Promise<PortfolioItem[]> {
     return (await profilesRepository.listPortfolio(userId)).map(toPortfolioItem);
   },
 
+  // Adiciona um trabalho: recusa (409) se o portfólio está cheio (PORTFOLIO_MAX_ITEMS) ou se o
+  // usuário não tem perfil de freelancer. Devolve a lista nova.
   async addPortfolioItem(userId: number, input: PortfolioItemInput): Promise<PortfolioItem[]> {
     if ((await profilesRepository.countPortfolio(userId)) >= PORTFOLIO_MAX_ITEMS) {
       throw new HttpError(
@@ -175,6 +185,7 @@ export const profilesService = {
     return this.listMyPortfolio(userId);
   },
 
+  // Edita um trabalho; 404 se o item não existe ou é de outra pessoa. Devolve a lista nova.
   async updatePortfolioItem(
     userId: number,
     id: number,
@@ -191,6 +202,7 @@ export const profilesService = {
     return this.listMyPortfolio(userId);
   },
 
+  // Apaga um trabalho; 404 se o item não existe ou é de outra pessoa. Devolve o que sobrou.
   async removePortfolioItem(userId: number, id: number): Promise<PortfolioItem[]> {
     const ok = await profilesRepository.deletePortfolioItem(userId, id);
     if (!ok)
@@ -216,6 +228,7 @@ export const profilesService = {
     return this.listMyPortfolio(userId);
   },
 
+  // PUT /profiles/client: cria ou atualiza o perfil de cliente e devolve o perfil salvo.
   async upsertClient(userId: number, input: UpsertClientInput): Promise<ClientProfile> {
     await profilesRepository.upsertClient(userId, {
       fullName: input.fullName,
@@ -227,6 +240,7 @@ export const profilesService = {
     return toClient((await profilesRepository.findClientByUserId(userId))!);
   },
 
+  // GET /profiles/me: busca os três perfis em paralelo; o que o usuário não tem volta null.
   async getMine(userId: number): Promise<MyProfiles> {
     const [f, c, co] = await Promise.all([
       profilesRepository.findFreelancerByUserId(userId),
@@ -251,11 +265,13 @@ export const profilesService = {
     input: UpsertCompanyInput,
     ctx: RequestContext,
   ): Promise<CompanyProfile> {
+    // 1. Só conta de empresa; guarda o CNPJ de antes e recusa CNPJ que é de outra conta.
     if (role !== 'company') {
       throw new HttpError(403, 'Só contas de empresa têm dados de empresa.', 'not_company');
     }
     const before = await profilesRepository.findCompanyByUserId(userId);
     if (await profilesRepository.cnpjTaken(input.cnpj, userId)) throw cnpjTaken();
+    // 2. Grava os dados (a UF vai em maiúsculas).
     try {
       await profilesRepository.upsertCompany(userId, {
         legalName: input.legalName,
@@ -272,6 +288,7 @@ export const profilesService = {
       if ((err as { code?: string }).code === 'ER_DUP_ENTRY') throw cnpjTaken();
       throw err;
     }
+    // 3. Se o CNPJ mudou, registra na auditoria o de antes e o novo; devolve os dados salvos.
     if ((before?.cnpj ?? null) !== input.cnpj) {
       void auditService.log({
         userId,

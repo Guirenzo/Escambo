@@ -40,12 +40,15 @@ const DISPUTE: ContractAction = { key: 'dispute', label: 'Abrir disputa', tone: 
 const CANCEL: ContractAction = { key: 'cancel', label: 'Cancelar', tone: 'danger' };
 const WITHDRAW: ContractAction = { key: 'cancel', label: 'Desistir', tone: 'danger' };
 
+// Diz o papel do usuário na contratação: 'client', 'freelancer' ou 'none' (não faz parte dela).
 export function partyOf(c: Pick<Contract, 'clientId' | 'freelancerId'>, userId: number): Party {
   if (c.clientId === userId) return 'client';
   if (c.freelancerId === userId) return 'freelancer';
   return 'none';
 }
 
+// Monta a lista de botões (ações) que o usuário vê na contratação, conforme o status, o papel
+// dele, a negociação e o horário `now`. Quem não é parte recebe lista vazia.
 export function contractActions(
   c: Pick<
     Contract,
@@ -72,6 +75,7 @@ export function contractActions(
     return party === 'freelancer' ? [WITHDRAW, ...dispute] : [CANCEL, ...dispute];
   }
 
+  // Botão de entrega com o rótulo pedido; ele pede a mensagem da entrega antes de executar.
   const deliver = (label: string): ContractAction => ({
     key: 'deliver',
     label,
@@ -82,6 +86,7 @@ export function contractActions(
   switch (c.status) {
     case 'pending': {
       const n = c.paymentMode === 'barter' ? null : c.negotiation;
+      // Proposta em negociação: só quem tem a vez aceita ou contrapropõe; o outro só encerra.
       if (n) {
         const ending: ContractAction =
           party === 'client'

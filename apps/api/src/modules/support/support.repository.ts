@@ -51,12 +51,15 @@ interface AccountRow extends RowDataPacket {
   deleted_at: Date | null;
 }
 export const SUPPORT_RESOLVED_MS = 5 * 86_400_000;
+// Prazo da primeira resposta (SLA): abertura + 72h (low), 24h (medium), 8h (high) ou 2h (critical).
 export const supportSlaDue = (createdAt: Date, priority: SupportPriority): Date =>
   new Date(
     new Date(createdAt).getTime() +
       { low: 72, medium: 24, high: 8, critical: 2 }[priority] * 3_600_000,
   );
+// Erro 404 padrão de chamado inexistente (ou de outra pessoa).
 const notFound = () => new HttpError(404, 'Chamado não encontrado', 'ticket_not_found');
+// Erro 409 de chamado já encerrado.
 const closed = () => new HttpError(409, 'Este chamado está encerrado', 'ticket_closed');
 
 /** mysql2 pode incluir o SQL expandido no erro: nunca propagar textos privados ao logger global. */
@@ -81,17 +84,20 @@ async function lockUsers(conn: PoolConnection, ids: number[]): Promise<Map<numbe
   }
   return accounts;
 }
+// Pega a conta já travada; se não existe ou foi excluída (anonimizada), responde 404.
 function liveUser(accounts: Map<number, AccountRow>, uid: number): AccountRow {
   const account = accounts.get(uid);
   if (!account || account.deleted_at) throw notFound();
   return account;
 }
+// Confere quem age: conta banida leva 403; no papel de admin, precisa ser admin ativo.
 function actorAllowed(account: AccountRow, admin: boolean): void {
   if (account.status === 'banned') throw new HttpError(403, 'Conta bloqueada', 'account_blocked');
   if (admin && (account.role !== 'admin' || account.status !== 'active')) {
     throw new HttpError(403, 'Acesso restrito a administradores ativos', 'admin_only');
   }
 }
+// Lê o chamado travando a linha (FOR UPDATE) até o fim da transação.
 async function lockTicket(conn: PoolConnection, id: number): Promise<SupportTicketRow | undefined> {
   const [rows] = await conn.query<SupportTicketRow[]>(
     'SELECT * FROM support_tickets WHERE id = :id FOR UPDATE',
@@ -99,6 +105,7 @@ async function lockTicket(conn: PoolConnection, id: number): Promise<SupportTick
   );
   return rows[0];
 }
+// Insere uma mensagem no chamado (pública ou nota interna) dentro da transação.
 async function insertMessage(
   conn: PoolConnection,
   id: number,
@@ -122,6 +129,8 @@ async function ownerId(id: number): Promise<number> {
   if (!rows[0]) throw notFound();
   return Number(rows[0].user_id);
 }
+// Base de toda alteração num chamado: confere o dono, abre a transação, trava as contas e o
+// chamado, valida quem age e só então roda `work`. Quem não é admin só mexe no próprio chamado.
 async function withTicket<T>(
   id: number,
   uid: number,
@@ -139,6 +148,7 @@ async function withTicket<T>(
     return work(conn, ticket, clock.now());
   });
 }
+// Chamado resolvido há 5 dias ou mais vira 'closed'. Devolve true se fechou agora.
 async function closeExpired(
   conn: PoolConnection,
   t: SupportTicketRow,
@@ -158,6 +168,8 @@ async function closeExpired(
 }
 
 export const supportRepository = {
+  // Lista chamados, do mais novo para o mais antigo, com paginação e filtro de status. uid null
+  // traz de todos (admin). owner_deleted diz se o dono já foi excluído.
   async list(
     uid: number | null,
     query: { page: number; limit: number; status?: SupportStatus },
@@ -172,6 +184,7 @@ export const supportRepository = {
     );
     return rows;
   },
+  // Busca um chamado pelo id; com uid, só se for dessa pessoa. uid null = admin.
   async find(id: number, uid: number | null): Promise<SupportTicketRow | undefined> {
     const [rows] = await pool.query<SupportTicketRow[]>(
       `SELECT support_tickets.*, EXISTS (SELECT 1 FROM users owner
@@ -181,6 +194,8 @@ export const supportRepository = {
     );
     return rows[0];
   },
+  // Até 51 mensagens do chamado, das mais novas para as mais antigas (antes de beforeId, se
+  // vier). Sem admin, as notas internas ficam de fora.
   async messages(id: number, admin: boolean, beforeId?: number): Promise<SupportMessageRow[]> {
     const [rows] = await pool.query<SupportMessageRow[]>(
       `SELECT * FROM support_ticket_messages WHERE ticket_id = :id
@@ -190,8 +205,11 @@ export const supportRepository = {
     );
     return rows;
   },
+  // Abre o chamado numa transação e devolve o id novo. Começa 'open', prioridade 'medium', com
+  // a descrição como primeira mensagem.
   async create(uid: number, input: CreateSupportTicketRequest): Promise<number> {
     return privateTransaction(async (conn) => {
+      // 1. Se citar contratação, ela precisa ser do usuário (cliente ou freelancer)
       const contractId = input.contractId ?? null;
       if (contractId !== null) {
         // Locking read antes de users: não cria read view antigo para o limite de chamados.
@@ -204,9 +222,11 @@ export const supportRepository = {
           throw new HttpError(404, 'Contratação não encontrada', 'contract_not_found');
         }
       }
+      // 2. Trava a conta e confere que ela existe e não está banida
       const accounts = await lockUsers(conn, [uid]);
       actorAllowed(liveUser(accounts, uid), false);
       const now = clock.now();
+      // 3. Recusa chamado igual já aberto (mesma categoria, contratação e assunto)
       const [duplicates] = await conn.query<RowDataPacket[]>(
         `SELECT id FROM support_tickets WHERE user_id = :uid AND status <> 'closed'
          AND category = :category AND contract_id <=> :contractId AND TRIM(subject) = :subject LIMIT 1`,
@@ -214,6 +234,7 @@ export const supportRepository = {
       );
       if (duplicates.length)
         throw new HttpError(409, 'Este chamado já está aberto', 'ticket_duplicate');
+      // 4. Limite de 3 chamados não encerrados por pessoa
       const [counts] = await conn.query<RowDataPacket[]>(
         "SELECT COUNT(*) AS total FROM support_tickets WHERE user_id = :uid AND status <> 'closed'",
         { uid },
@@ -225,6 +246,7 @@ export const supportRepository = {
           'ticket_limit',
         );
       }
+      // 5. Cria o chamado com o prazo de SLA e grava a descrição como primeira mensagem
       const [result] = await conn.query<ResultSetHeader>(
         `INSERT INTO support_tickets
          (ulid, user_id, contract_id, category, subject, status, priority, sla_due_at, created_at, updated_at)
@@ -243,6 +265,9 @@ export const supportRepository = {
       return result.insertId;
     });
   },
+  // Grava a resposta e atualiza o estado: admin deixa 'waiting_user' (ou 'resolved' com resolve);
+  // usuário volta para 'in_progress'. Nota interna não muda o estado. Devolve false se o chamado
+  // estava resolvido havia 5 dias e foi fechado agora.
   async reply(
     id: number,
     uid: number,
@@ -275,6 +300,7 @@ export const supportRepository = {
       return true;
     });
   },
+  // O dono encerra o chamado ('closed'); se já estava encerrado, não faz nada.
   async close(id: number, uid: number): Promise<void> {
     await withTicket(id, uid, false, async (conn, ticket, now) => {
       if (ticket.status === 'closed') return;
@@ -284,6 +310,8 @@ export const supportRepository = {
       );
     });
   },
+  // Admin muda prioridade e/ou estado e o prazo de SLA é recalculado pela nova prioridade.
+  // Chamado encerrado, ou resolvido com troca de estado, leva 409.
   async update(id: number, adminId: number, input: UpdateSupportTicketRequest): Promise<void> {
     await withTicket(id, adminId, true, async (conn, ticket, now) => {
       if (ticket.status === 'closed') throw closed();
@@ -307,6 +335,7 @@ export const supportRepository = {
       );
     });
   },
+  // Ids dos admins ativos e não excluídos (quem recebe os avisos do suporte).
   async activeAdmins(): Promise<number[]> {
     const [rows] = await pool.query<RowDataPacket[]>(
       "SELECT id FROM users WHERE role = 'admin' AND status = 'active' AND deleted_at IS NULL ORDER BY id",
@@ -331,6 +360,8 @@ export const supportRepository = {
       return notificationsService.persist(uid, input, conn);
     });
   },
+  // Job de manutenção: chamados não encerrados, de dono não excluído, sem primeira resposta e com
+  // SLA vencido sem alerta, ou resolvidos há 5 dias. Resolvidos vêm primeiro; limite de 1 a 500.
   async maintenanceCandidates(limit = 100): Promise<number[]> {
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT id FROM support_tickets WHERE status <> 'closed'
@@ -347,12 +378,15 @@ export const supportRepository = {
     );
     return rows.map((r) => Number(r.id));
   },
+  // Job de manutenção, um chamado por vez: fecha o resolvido há 5 dias ou, se o SLA estourou sem
+  // primeira resposta, avisa os admins ativos e marca sla_alerted_at. O job envia os avisos.
   async maintain(
     id: number,
     adminIds: number[],
   ): Promise<{ alerted: boolean; closed: boolean; notices: SavedNotification[] }> {
     const owner = await ownerId(id);
     return privateTransaction(async (conn) => {
+      // 1. Trava as contas e o chamado; ignora chamado fechado ou de dono excluído
       // Admins também são FK das notificações: travar todos em ordem antes do ticket.
       const accounts = await lockUsers(conn, [owner, ...adminIds]);
       const ticket = await lockTicket(conn, id);
@@ -364,8 +398,10 @@ export const supportRepository = {
       if (!ownerAccount || ownerAccount.deleted_at) {
         return { alerted: false, closed: false, notices: [] };
       }
+      // 2. Resolvido há 5 dias: fecha e termina aqui
       if (await closeExpired(conn, ticket, now))
         return { alerted: false, closed: true, notices: [] };
+      // 3. Só alerta se não houve resposta nem alerta e o prazo já passou
       if (
         ticket.first_response_at ||
         ticket.sla_alerted_at ||
@@ -373,6 +409,7 @@ export const supportRepository = {
       ) {
         return { alerted: false, closed: false, notices: [] };
       }
+      // 4. Salva um aviso para cada admin ativo e marca o chamado como alertado
       const recipients = [...new Set(adminIds)].filter((uid) => {
         const account = accounts.get(uid);
         return (

@@ -31,6 +31,8 @@ export const creditsRepository = {
     return rows.length > 0;
   },
 
+  // Dá o bônus de boas-vindas em créditos uma única vez: trava a carteira, confere se já existe
+  // a linha 'welcome' no extrato e, se não, soma o bônus e grava a linha. Bônus 0: nada faz.
   async grantWelcomeIfNew(userId: number, bonus: number): Promise<void> {
     if (bonus <= 0) return;
     await walletRepository.ensure(userId);

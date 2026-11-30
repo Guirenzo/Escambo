@@ -7,6 +7,8 @@ import { useAdminDropoutDecision, useAdminDropouts, useAdminUserDropouts } from 
 import { useToast } from '../../lib/toast';
 import { dropoutCounts, validDropoutDecision } from '../profile/dropouts';
 
+// Lista de desistências do freelancer com os botões Não contar e Manter (Manter só em contestação)
+// e o modal que pede a nota da decisão. Usada pela fila de contestações e pela revisão da conta.
 function DropoutsList({ items, appeals = false }: { items: AdminDropout[]; appeals?: boolean }) {
   const decide = useAdminDropoutDecision();
   const toast = useToast();
@@ -15,10 +17,13 @@ function DropoutsList({ items, appeals = false }: { items: AdminDropout[]; appea
     decision: 'excuse' | 'uphold';
   } | null>(null);
   const [note, setNote] = useState('');
+  // Botões Não contar/Manter: limpa a nota e abre o modal para aquela desistência.
   function open(item: AdminDropout, decision: 'excuse' | 'uphold'): void {
     setNote('');
     setSelected({ item, decision });
   }
+  // Envio do modal: com nota de 10 a 500 caracteres, useAdminDropoutDecision faz
+  // POST /api/admin/dropouts/:id/excuse (ou /uphold). Deu certo: aviso e fecha o modal.
   async function confirm(e: FormEvent): Promise<void> {
     e.preventDefault();
     if (!selected || !validDropoutDecision(note)) return;
@@ -126,6 +131,8 @@ function DropoutsList({ items, appeals = false }: { items: AdminDropout[]; appea
   );
 }
 
+// Bloco "Desistências contestadas" da seção Contestações: useAdminDropouts busca
+// GET /api/admin/dropouts?status=appealed e mostra a lista com os botões de decisão.
 export function DropoutAppeals() {
   const query = useAdminDropouts();
   return (
@@ -156,6 +163,8 @@ export function DropoutAppeals() {
   );
 }
 
+// Desistências de uma conta, aberta pela seção Denúncias: GET /api/admin/users/:ulid/dropouts
+// (useAdminUserDropouts). O admin pode marcar "Não contar" nas que ainda contam.
 export function UserDropoutsReview({ ulid }: { ulid: string }) {
   const query = useAdminUserDropouts(ulid);
   return (

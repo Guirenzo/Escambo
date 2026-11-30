@@ -47,6 +47,8 @@ export function TagsInput({
     setError(problem);
   }
 
+  // "×" do chip (ou Backspace com o campo vazio): tira a tag, avisa o leitor de tela e devolve o
+  // foco ao campo.
   function remove(tag: string): void {
     onChange(value.filter((t) => t !== tag));
     setAnnounce(`Tag removida: ${tag}`);
@@ -54,6 +56,8 @@ export function TagsInput({
     inputRef.current?.focus();
   }
 
+  // Teclas do campo: Enter ou vírgula com texto adicionam a tag; vírgula sem texto é ignorada;
+  // Backspace com o campo vazio remove a última tag.
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>): void {
     if ((e.key === 'Enter' || e.key === ',') && text.trim()) {
       e.preventDefault(); // Enter com texto adiciona a tag, não envia o formulário

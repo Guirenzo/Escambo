@@ -37,6 +37,7 @@ function SemSenha() {
   );
 }
 
+// Formulário de troca de senha: senha atual, nova senha e a confirmação dela.
 function TrocarSenha() {
   const toast = useToast();
   const [current, setCurrent] = useState('');
@@ -57,6 +58,8 @@ function TrocarSenha() {
     field?.focus();
   }
 
+  // Clique em "Trocar senha": confere se a confirmação bate e se a nova é diferente da atual, e
+  // chama POST /auth/change-password (api.changePassword). Senha atual errada marca o campo dela.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     if (next !== confirm) return fail('As senhas não conferem', confirmRef.current);

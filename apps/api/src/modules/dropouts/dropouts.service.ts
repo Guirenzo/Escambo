@@ -18,6 +18,7 @@ import {
 } from './dropouts.repository';
 
 const DAY = 24 * 60 * 60_000;
+// Data em texto ISO, ou null quando não há data.
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null;
 
 /** DTO privado do titular. O contrato e o perfil público usam projeções menores. */
@@ -47,6 +48,8 @@ export function toMyDropout(row: FullDropoutRow, now: Date): MyDropout {
   };
 }
 
+// Abre o resultado do repository: se deu certo, devolve a linha e a hora. Se foi recusado, lança
+// 404 (não achou), 422 (manter sem contestação) ou 409 com o código e a mensagem dados.
 function success(
   outcome: DropoutMutation,
   closedCode: string,
@@ -65,6 +68,7 @@ function success(
   throw new HttpError(409, closedMessage, closedCode);
 }
 
+// Grava e envia a notificação ao freelancer; se falhar, só registra no log.
 async function notify(row: FullDropoutRow, params: NotifyInput): Promise<void> {
   // A decisão já foi confirmada. Falha de aviso não transforma o resultado em uma tentativa 409.
   try {
@@ -75,6 +79,8 @@ async function notify(row: FullDropoutRow, params: NotifyInput): Promise<void> {
   }
 }
 
+// Linhas para o painel admin: os dados do titular mais o freelancer, se o cliente confirmou e
+// quantas desistências contam hoje para aquele freelancer.
 async function adminRows(rows: FullDropoutRow[], now: Date): Promise<AdminDropout[]> {
   const ownerCounts = new Map<number, number>();
   for (const uid of new Set(rows.map((r) => r.freelancer_id))) {
@@ -92,11 +98,14 @@ async function adminRows(rows: FullDropoutRow[], now: Date): Promise<AdminDropou
 }
 
 export const dropoutsService = {
+  // Resumo para o perfil público (profiles.service): quantas contam, janela de 60 dias e o alerta.
   async publicSummary(uid: number, now = clock.now()): Promise<DropoutSummary> {
     const { count, alert } = dropoutSummary(await dropoutsRepository.listCounting(uid, now), now);
     return { count, windowDays: 60, alert };
   },
 
+  // Tela "minhas desistências": a lista, a contagem, o alerta e até quando ele dura, e quantas
+  // contratações o freelancer aceitou na janela.
   async myDropouts(uid: number): Promise<MyDropouts> {
     const now = clock.now();
     const [rows, acceptedInWindow] = await Promise.all([
@@ -113,6 +122,8 @@ export const dropoutsService = {
     };
   },
 
+  // O cliente confirma que a desistência foi combinada (até 7 dias, uma vez): ela deixa de contar.
+  // Avisa o freelancer e devolve o resumo para a tela da contratação.
   async agree(contractId: number, clientId: number): Promise<ContractDropout> {
     const { row, now } = success(
       await dropoutsRepository.agree(contractId, clientId, 'user'),
@@ -134,6 +145,7 @@ export const dropoutsService = {
     };
   },
 
+  // O freelancer contesta a desistência (uma vez, enquanto conta). Devolve ela atualizada.
   async appeal(uid: number, dropoutId: number, text: string): Promise<MyDropout> {
     const { row, now } = success(
       await dropoutsRepository.appeal(uid, dropoutId, text),
@@ -143,16 +155,20 @@ export const dropoutsService = {
     return toMyDropout(row, now);
   },
 
+  // Fila do admin: as contestações que esperam decisão.
   async listAppealed(): Promise<AdminDropout[]> {
     return adminRows(await dropoutsRepository.listAppealed(), clock.now());
   },
 
+  // Todas as desistências de um usuário (pelo ULID) para o admin; 404 se o usuário não existe.
   async listForUser(ulid: string): Promise<AdminDropout[]> {
     const uid = await dropoutsRepository.userIdByUlid(ulid);
     if (uid === undefined) throw new HttpError(404, 'Usuário não encontrado', 'user_not_found');
     return adminRows(await dropoutsRepository.listMine(uid), clock.now());
   },
 
+  // Decisão do admin sobre a desistência: grava, avisa o freelancer com a nota (texto diferente
+  // para excuse e uphold) e devolve a desistência atualizada.
   async decide(
     adminId: number,
     id: number,
@@ -184,11 +200,15 @@ export const dropoutsService = {
     return toMyDropout(row, now);
   },
 
+  // Chamada pelo contracts.service logo depois de registrar uma desistência: confere na hora se a
+  // conta do freelancer precisa de revisão (o job reconcile-dropout-reviews faz o mesmo depois).
   async afterDropout(freelancerId: number, _contractId: number, _now: Date): Promise<void> {
     // A hora é relida sob trava: o job e o caminho imediato aplicam a mesma janela atual.
     await dropoutsRepository.reconcileReviews(freelancerId);
   },
 
+  // Usada pelo job reconcile-dropout-reviews: confere as desistências pendentes, um freelancer por
+  // vez, até `limit`. Falhas não param os outros; no fim, lança um AggregateError com elas.
   async reconcilePending(limit = 100): Promise<{ processed: number; reviewsOpened: number }> {
     let remaining = Math.max(1, Math.min(500, Math.trunc(limit) || 1));
     const pending = await dropoutsRepository.findReviewPending(remaining);

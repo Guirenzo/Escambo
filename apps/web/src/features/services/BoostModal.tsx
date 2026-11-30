@@ -17,6 +17,8 @@ export function BoostModal({ service, onClose }: { service: Service; onClose: ()
   const verified = useEmailVerified();
   const credits = wallet.data?.credits ?? 0;
 
+  // Clique em "Confirmar impulsionamento": manda POST /api/boosts (useCreateBoost) com o serviço
+  // e o plano escolhido. Deu certo: avisa e fecha o modal; deu erro: mostra a mensagem num toast.
   async function confirm(): Promise<void> {
     if (!planId) return;
     try {

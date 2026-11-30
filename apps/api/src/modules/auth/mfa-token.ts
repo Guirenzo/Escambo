@@ -13,9 +13,12 @@ import { env } from '../../config/env';
 
 export const MFA_TOKEN_TTL_SECONDS = 300;
 
+// A chave do passe: HMAC-SHA256 do JWT_SECRET com o rótulo 'escambo:mfa-token:' (a derivada).
 const mfaKey = (): Buffer =>
   createHmac('sha256', env.JWT_SECRET).update('escambo:mfa-token:').digest();
 
+// Assina o passe da 2FA: JWT HS256 com purpose 'mfa', o ulid da conta no sub e validade de 300 s.
+// Quem chama: o login com senha e a troca do Google, quando a conta tem a 2FA ativa.
 export function signMfaToken(userUlid: string): string {
   return jwt.sign({ purpose: 'mfa' }, mfaKey(), {
     algorithm: 'HS256',

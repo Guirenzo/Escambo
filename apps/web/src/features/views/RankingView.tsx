@@ -8,6 +8,7 @@ import { useToast } from '../../lib/toast';
 import { useCategories, useGamification, useLeaderboard } from '../../lib/hooks';
 import { flattenCategories } from '../services/ServiceForm';
 
+/** Iniciais do avatar: a 1ª letra das 2 primeiras palavras do nome ("?" sem nome). */
 const initials = (name: string | null): string =>
   (name ?? '?')
     .split(' ')
@@ -18,6 +19,8 @@ const initials = (name: string | null): string =>
 
 /** Cor do avatar de iniciais, estável por pessoa (todas com texto branco acima de 4,5:1). */
 const AVATAR_TONES = ['a-green', 'a-blue', 'a-violet', 'a-amber', 'a-red', 'a-teal'];
+// Recebe o ulid da pessoa, faz um hash simples dele e devolve uma das 6 classes de cor acima.
+// O mesmo ulid sempre dá a mesma cor.
 export function avatarTone(ulid: string): string {
   let h = 0;
   for (const ch of ulid) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -55,8 +58,11 @@ export function RankingView() {
   const filtered = filter !== undefined;
   const board = useLeaderboard(filter);
   const me = useGamification();
+  // Diz se a linha do ranking é de quem está logado (para destacar "você").
   const isMe = (e: LeaderboardEntry): boolean => e.userUlid === user?.ulid;
 
+  // Botão "Perto de mim": se já está ativo, desliga. Se não, pede a localização ao navegador e
+  // guarda lat/lng em geo, o que muda o filtro e refaz a busca do ranking (useLeaderboard).
   function toggleNearMe(): void {
     if (geo) {
       setGeo(null);

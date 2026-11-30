@@ -62,6 +62,7 @@ export function fieldKeyId(key: Buffer): string {
 /** Monta as chaves a partir do base64 (o env.ts já validou o formato e o tamanho). */
 function keyringOf(current: string, old: string): Keyring {
   const byId = new Map<string, Buffer>();
+  // Decodifica uma chave base64 (precisa ter 32 bytes), guarda pela impressão e devolve id e chave.
   const add = (base64: string): FieldKey => {
     const key = Buffer.from(base64, 'base64');
     if (key.length !== 32) throw new Error('Chave de cifragem de campo precisa de 32 bytes');
@@ -75,6 +76,7 @@ function keyringOf(current: string, old: string): Keyring {
   return { current: current === '' ? null : add(current), byId };
 }
 
+// As chaves do ambiente: FIELD_ENCRYPTION_KEY (atual) e FIELD_ENCRYPTION_OLD_KEYS (antigas).
 const fromEnv = (): Keyring => keyringOf(env.FIELD_ENCRYPTION_KEY, env.FIELD_ENCRYPTION_OLD_KEYS);
 
 let keyring = fromEnv();
@@ -111,6 +113,7 @@ export function sealField(plain: string): string {
   return `${header}${iv.toString('base64url')}:${cipher.getAuthTag().toString('base64url')}:${data.toString('base64url')}`;
 }
 
+// Igual ao sealField, mas aceita null (campo opcional): null continua null.
 export function sealNullableField(plain: string | null): string | null {
   return plain === null ? null : sealField(plain);
 }
@@ -131,6 +134,8 @@ interface Sealed {
   data: Buffer;
 }
 
+// Separa o texto gravado em impressão da chave, IV, tag e cifra, conferindo cada parte.
+// Devolve null se o formato não fecha.
 function parse(stored: string): Sealed | null {
   const parts = stored.slice(PREFIX.length).split(':');
   if (parts.length !== 4) return null;
@@ -190,6 +195,7 @@ export function blindIndexCandidates(context: string, value: string): string[] {
   return [...new Set(keys.map((key) => indexWith(key, context, value)))];
 }
 
+// Deriva a chave do contexto por HKDF a partir de `key` e devolve o HMAC-SHA256 do valor, em hex.
 function indexWith(key: Buffer, context: string, value: string): string {
   const info = `escambo:blind-index:${context}:v1`;
   const derived = Buffer.from(hkdfSync('sha256', key, Buffer.alloc(0), info, 32));

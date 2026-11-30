@@ -10,6 +10,7 @@ export interface CategoryRow extends RowDataPacket {
 }
 
 export const categoriesRepository = {
+  // Todas as categorias ativas (is_active = 1), em lista plana, na ordem de sort_order e nome.
   async listActive(): Promise<CategoryRow[]> {
     const [rows] = await pool.query<CategoryRow[]>(
       `SELECT id, parent_id, name, slug, icon_url

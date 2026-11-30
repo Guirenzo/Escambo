@@ -37,6 +37,7 @@ export interface DisputeWindowRow {
   next_milestone_dispute_opens_at?: Date | null;
 }
 
+// Copia a data num Date novo (para não mexer no original); sem data, devolve null.
 const dateOrNull = (date: Date | null | undefined): Date | null =>
   date ? new Date(date.getTime()) : null;
 

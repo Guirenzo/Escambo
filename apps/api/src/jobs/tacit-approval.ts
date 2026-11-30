@@ -24,11 +24,14 @@ export interface TacitApprovalResult {
   milestones: number[];
 }
 
+// Job da aprovação tácita (scheduler). Aprova as entregas e os marcos vencidos nos fusos em que é
+// dia. Devolve os fusos, os contratos e marcos aprovados e os contratos com falha.
 export async function runTacitApproval(now: Date = clock.now()): Promise<TacitApprovalResult> {
   const zones = dayZones(now);
   const result: TacitApprovalResult = { zones, approved: [], failed: [], milestones: [] };
   if (zones.length === 0) return result;
 
+  // 1. Contratações com entrega única vencida: aprova uma a uma.
   for (const contract of await contractsRepository.findApprovalDue(now, zones)) {
     try {
       await contractsService.approveTacitly(contract.id, now);
@@ -49,6 +52,7 @@ export async function runTacitApproval(now: Date = clock.now()): Promise<TacitAp
     list.push(m);
     byContract.set(m.contract_id, list);
   }
+  // 2. Marcos vencidos: aprova o grupo de cada contratação de uma vez.
   for (const [contractId, due] of byContract) {
     try {
       const r = await contractsService.approveMilestonesTacitly(contractId, due, now);

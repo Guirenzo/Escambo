@@ -105,6 +105,7 @@ async function closeOpen(
 }
 
 export const reportsRepository = {
+  // Grava uma denúncia nova (status padrão da tabela) e devolve o id. reporterId null = automática.
   async create(d: {
     reporterId: number | null;
     targetType: string;
@@ -121,6 +122,7 @@ export const reportsRepository = {
     return res.insertId;
   },
 
+  // As denúncias feitas por uma pessoa, da mais nova para a mais antiga.
   async listForReporter(reporterId: number): Promise<ContentReportRow[]> {
     const [rows] = await pool.query<ContentReportRow[]>(
       `SELECT ${COLS} FROM content_reports WHERE reporter_id = :reporterId ORDER BY id DESC`,
@@ -129,6 +131,7 @@ export const reportsRepository = {
     return rows;
   },
 
+  // Uma denúncia pelo id, ou undefined.
   async findById(id: number): Promise<ContentReportRow | undefined> {
     const [rows] = await pool.query<ContentReportRow[]>(
       `SELECT ${COLS} FROM content_reports WHERE id = :id LIMIT 1`,
@@ -188,6 +191,7 @@ export const reportsRepository = {
     return rows;
   },
 
+  // Perfis denunciados (ou donos de foto): dono, nome e a foto/logo no ar. Lista vazia sem ids.
   async usersByIds(ids: number[]): Promise<TargetInfoRow[]> {
     if (ids.length === 0) return [];
     const [rows] = await pool.query<TargetInfoRow[]>(
@@ -199,6 +203,7 @@ export const reportsRepository = {
     return rows;
   },
 
+  // Trabalhos do portfólio denunciados: dono, título e imagem no ar. Lista vazia sem ids.
   async portfolioByIds(ids: number[]): Promise<TargetInfoRow[]> {
     if (ids.length === 0) return [];
     const [rows] = await pool.query<TargetInfoRow[]>(
@@ -213,6 +218,7 @@ export const reportsRepository = {
     return rows;
   },
 
+  // Serviços denunciados: dono e título (sem imagem). Lista vazia sem ids.
   async servicesByIds(ids: number[]): Promise<TargetInfoRow[]> {
     if (ids.length === 0) return [];
     const [rows] = await pool.query<TargetInfoRow[]>(
@@ -324,6 +330,7 @@ export const reportsRepository = {
     p: { userId: number; prefix: AccountReviewPrefix; description: string },
     conn?: PoolConnection,
   ): Promise<boolean> {
+    // Na transação dada: se não há revisão aberta com esse prefixo, cria a denúncia da conta.
     const insert = async (tx: PoolConnection): Promise<boolean> => {
       if (await this.hasOpenAccountReview(p.userId, p.prefix, tx)) return false;
       await tx.query<ResultSetHeader>(

@@ -33,6 +33,7 @@ const GRANULARITIES: { key: FinanceGranularity; label: string }[] = [
 ];
 
 const DAY_MS = 86_400_000;
+// Quantos dias vão da data a até a data b (b menos a), arredondado para dia inteiro.
 const daysBetween = (a: string, b: string): number =>
   Math.round((new Date(b).getTime() - new Date(a).getTime()) / DAY_MS);
 

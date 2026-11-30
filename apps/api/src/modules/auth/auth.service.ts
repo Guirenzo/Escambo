@@ -96,6 +96,8 @@ export interface RequestContext {
   userAgent: string | null;
 }
 
+// Monta o link completo para uma tela do site: APP_URL (sem a barra do fim) + o caminho recebido.
+// Usado nos links dos e-mails (confirmar e-mail, redefinir senha) e por outros services.
 export const appLink = (path: string): string => `${env.APP_URL.replace(/\/$/, '')}${path}`;
 
 /** Gera um token de uso único, guarda só o hash e devolve o valor para ir no link. */
@@ -194,9 +196,11 @@ export function assertSessionAllowed(user: { status: string; deleted_at?: Date |
   }
 }
 
+// Monta o erro 409 'cnpj_taken' do cadastro de empresa (CNPJ já usado em outra conta).
 const cnpjTaken = (): HttpError =>
   new HttpError(409, 'Este CNPJ já está em outra conta do Escambo.', 'cnpj_taken');
 
+// Monta o erro 401 'invalid_mfa_token' do 2º passo do login: o passe venceu ou não vale mais.
 const invalidMfaToken = (): HttpError =>
   new HttpError(401, 'A verificação expirou. Entre com a senha de novo.', 'invalid_mfa_token');
 

@@ -61,6 +61,8 @@ interface Outgoing {
 
 type Build = (conn: PoolConnection, row: ContractRow, won: Claim[]) => Promise<Outgoing[] | null>;
 
+// Envia um lembrete seguindo os passos do comentário acima. build monta os avisos a partir da
+// contratação travada (null = não sustenta o aviso). Devolve o entityId de cada lembrete enviado.
 async function remind(
   contractId: number,
   claims: Claim[],
@@ -70,10 +72,12 @@ async function remind(
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    // 1. Trava compartilhada na contratação; se ela não existe mais, nada a fazer.
     if (!(await remindersRepository.lockContract(conn, contractId))) {
       await conn.rollback();
       return [];
     }
+    // 2. Tenta a trava de cada lembrete; só os que ganham seguem.
     const won: Claim[] = [];
     for (const c of claims) {
       if (
@@ -87,6 +91,7 @@ async function remind(
         won.push(c);
       }
     }
+    // 3. Lê a contratação na mesma conexão e monta os avisos; sem aviso, desfaz tudo.
     const row = won.length > 0 ? await contractsRepository.findById(contractId, conn) : undefined;
     const out = row ? await build(conn, row, won) : null;
     if (!out || out.length === 0) {
@@ -99,6 +104,7 @@ async function remind(
       await conn.rollback();
       return [];
     }
+    // 4. Grava as notificações in-app na mesma transação.
     const saved: { saved: SavedNotification; notice: DeadlineNotice }[] = [];
     for (const o of out) {
       const input: NotifyInput = o.notice.params;
@@ -107,10 +113,12 @@ async function remind(
         notice: o.notice,
       });
     }
+    // 5. COMMIT; só depois dispara socket, e-mail e push.
     await conn.commit();
     for (const s of saved) notificationsService.dispatch(s.saved, { ownTag: true });
     return won.map((w) => w.entityId);
   } catch (err) {
+    // Erro: desfaz; deadlock ou espera longa só adiam para a próxima rodada.
     await conn.rollback().catch(() => undefined);
     if (LOCK_ERRORS.has((err as { code?: string }).code ?? '')) {
       logger.warn({ err, contractId }, 'lembrete adiado: trava ocupada');
@@ -122,6 +130,7 @@ async function remind(
   }
 }
 
+// Converte a candidata lida do banco (snake_case) na Claim usada pela trava do lembrete.
 const claimOf = (kind: ReminderKind, c: ReminderCandidate): Claim => ({
   kind,
   entityId: c.entity_id,
@@ -130,9 +139,11 @@ const claimOf = (kind: ReminderKind, c: ReminderCandidate): Claim => ({
   start: c.start_at ? new Date(c.start_at) : null,
 });
 
+// Modo de pagamento da contratação; qualquer valor diferente de troca ou créditos vale cash.
 const modeOf = (row: ContractRow): 'cash' | 'credits' | 'barter' =>
   row.payment_mode === 'barter' ? 'barter' : row.payment_mode === 'credits' ? 'credits' : 'cash';
 
+// true se a contratação é por marcos (has_milestones vem do banco como 0/1).
 const hasMilestones = (row: ContractRow): boolean => Boolean(Number(row.has_milestones ?? 0));
 
 export const deadlineRemindersService = {
@@ -143,6 +154,7 @@ export const deadlineRemindersService = {
       [claimOf('proposal', c)],
       now,
       async (_conn, row, won) => {
+        // Só se a proposta segue pending, na vez do freelancer (oferta ímpar) e com validade.
         const seq = Number(row.offer_seq ?? 1);
         if (
           row.status !== 'pending' ||
@@ -178,6 +190,7 @@ export const deadlineRemindersService = {
       [claimOf('counter_offer', c)],
       now,
       async (conn, row, won) => {
+        // Só se a negociação segue pending, na vez do cliente (oferta par) e com validade.
         const seq = Number(row.offer_seq);
         if (
           row.status !== 'pending' ||
@@ -186,6 +199,7 @@ export const deadlineRemindersService = {
           !row.proposal_expires_at
         )
           return null;
+        // A oferta precisa ser do freelancer, estar aberta e ter a mesma validade do contrato.
         const [offers] = await conn.query<RowDataPacket[]>(
           `SELECT seq, made_by, price, deadline_at, respond_by, outcome FROM contract_offers
           WHERE contract_id = :contractId AND seq = :seq`,
@@ -289,6 +303,7 @@ export const deadlineRemindersService = {
       rows.map((r) => claimOf('milestone_approval', r)),
       now,
       async (conn, row, won) => {
+        // Só os marcos cujas travas foram ganhas, com a hora da aprovação no fuso do cliente.
         const ids = new Set(won.map((w) => w.entityId));
         const cz = clientZoneOf(row);
         const milestones = (await milestonesRepository.listForContract(row.id, conn))
@@ -375,6 +390,8 @@ export const deadlineRemindersService = {
   },
 };
 
+// Monta os dois avisos de revisão parada (cliente e freelancer), com a data do pedido no fuso
+// de cada um e quantos dias se passaram. milestone null = entrega única.
 function stalledOut(
   row: ContractRow,
   requestedAt: Date,

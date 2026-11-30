@@ -34,6 +34,7 @@ const NAME_MAX = 150;
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/g;
 
+// Lê a chave do sessionStorage (null se não há ou se o navegador bloqueia).
 function read(key: string): string | null {
   try {
     return sessionStorage.getItem(key);
@@ -41,6 +42,7 @@ function read(key: string): string | null {
     return null;
   }
 }
+// Grava a chave no sessionStorage, ou apaga com null; sem armazenamento, não faz nada.
 function write(key: string, value: string | null): void {
   try {
     if (value === null) sessionStorage.removeItem(key);

@@ -13,7 +13,9 @@ export interface FinanceQuery {
 // exportados daqui também, onde sempre estiveram.
 export { bounds, defaultRange, todayBrt } from './report-period';
 
+// Arredonda um valor em reais para duas casas (centavos), evitando sobras como 0,1 + 0,2.
 const money = (v: number): number => Math.round(v * 100) / 100;
+// Cria um balde (dia, semana ou mês) com todos os totais zerados, para depois ir somando.
 const empty = (bucket: string): FinanceBucket => ({
   bucket,
   revenue: 0,
@@ -28,7 +30,10 @@ const empty = (bucket: string): FinanceBucket => ({
 const ptNumber = (v: string | number): string => ptDecimal(v, 2);
 
 export const financeService = {
+  // GET /admin/finance: relatório do período. Junta o ledger e as contratações concluídas por
+  // balde e devolve a série, os totais e a fotografia de agora (escrow e saldos).
   async report(q: FinanceQuery): Promise<AdminFinanceReport> {
+    // 1. Resolve o período (padrão quando não vem from/to) e busca os três dados em paralelo
     const { from, to, fromUtc, toUtc } = resolvePeriod(q);
     const [ledger, contracts, now] = await Promise.all([
       financeRepository.ledgerByBucket(fromUtc, toUtc, q.granularity),
@@ -36,6 +41,7 @@ export const financeService = {
       financeRepository.snapshot(),
     ]);
 
+    // 2. Junta as duas consultas num balde por data (receita, depósitos, saques, reembolsos)
     const byBucket = new Map<string, FinanceBucket>();
     for (const r of ledger) {
       const b = byBucket.get(r.bucket) ?? empty(r.bucket);
@@ -45,12 +51,14 @@ export const financeService = {
       b.refunds = money(Number(r.refunds));
       byBucket.set(r.bucket, b);
     }
+    // 3. Acrescenta as contratações concluídas e o GMV (valor bruto) de cada balde
     for (const r of contracts) {
       const b = byBucket.get(r.bucket) ?? empty(r.bucket);
       b.completedContracts = Number(r.completed);
       b.gmv = money(Number(r.gmv));
       byBucket.set(r.bucket, b);
     }
+    // 4. Ordena os baldes por data e soma tudo para os totais do período
     const series = [...byBucket.values()].sort((a, b) => a.bucket.localeCompare(b.bucket));
     const totals = series.reduce(
       (acc, b) => ({
@@ -74,6 +82,8 @@ export const financeService = {
   },
 };
 
+// Monta o texto do CSV do ledger: o cabeçalho e uma linha por movimento, com data em ISO (UTC)
+// e valores em reais com vírgula. Usada pelo exportCsv logo acima.
 export function toCsv(rows: LedgerExportRow[]): string {
   const header = [
     'id',

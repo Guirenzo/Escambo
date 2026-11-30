@@ -12,6 +12,7 @@ import { DEFAULT_TIMEZONE, timezoneLabel } from './timezones';
  */
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
+// Formatador de data e hora no fuso pedido; cria um por fuso e guarda no Map para reusar.
 function formatter(zone: string): Intl.DateTimeFormat {
   let f = formatters.get(zone);
   if (!f) {
@@ -40,6 +41,7 @@ interface Parts {
   weekday: number;
 }
 
+// Quebra o instante em ano, mês, dia, hora, minuto, segundo e dia da semana, no fuso.
 function partsIn(zone: string, at: Date): Parts {
   const p: Record<string, number> = {};
   for (const { type, value } of formatter(zone).formatToParts(at)) {
@@ -56,6 +58,7 @@ function partsIn(zone: string, at: Date): Parts {
   };
 }
 
+// Número com dois dígitos: 5 vira "05".
 const two = (n: number): string => String(n).padStart(2, '0');
 
 /** Deslocamento do fuso em minutos no instante (negativo a oeste de Greenwich). */
@@ -101,6 +104,7 @@ export function endOfDayIn(zone: string, day: string): string {
  * fromDay + ceil(span·(i+1)/n), e o último é sempre `toDay`. Só "AAAA-MM-DD", sem fuso.
  */
 export function spreadDays(fromDay: string, toDay: string, n: number): string[] {
+  // Dia "AAAA-MM-DD" em milissegundos UTC, para contar a diferença em dias.
   const at = (day: string): number => {
     const [y, m, d] = day.split('-').map(Number);
     return Date.UTC(y!, (m ?? 1) - 1, d ?? 1);
@@ -163,11 +167,13 @@ export function deadlineInfo(
 ): DeadlineInfo | null {
   if (!iso) return null;
   const deadline = new Date(iso);
+  // Dia "AAAA-MM-DD" em milissegundos UTC, para contar a diferença em dias.
   const at = (day: string): number => {
     const [y, m, d] = day.split('-').map(Number);
     return Date.UTC(y!, (m ?? 1) - 1, d ?? 1);
   };
   const daysLeft = Math.round((at(dayIn(zone, deadline)) - at(dayIn(zone, now))) / 86_400_000);
+  // Já passou da hora: atrasada (ou "venceu hoje", se ainda é o mesmo dia).
   if (deadline.getTime() < now.getTime()) {
     const late = -daysLeft;
     return {
@@ -177,6 +183,7 @@ export function deadlineInfo(
         late <= 0 ? 'venceu hoje' : late === 1 ? 'atrasada há 1 dia' : `atrasada há ${late} dias`,
     };
   }
+  // Ainda no prazo: vence hoje, vence amanhã ou faltam N dias (até 3 dias o tom é "soon").
   if (daysLeft <= 0) return { daysLeft: 0, tone: 'soon', label: 'vence hoje' };
   if (daysLeft === 1) return { daysLeft: 1, tone: 'soon', label: 'vence amanhã' };
   return { daysLeft, tone: daysLeft <= 3 ? 'soon' : 'ok', label: `faltam ${daysLeft} dias` };

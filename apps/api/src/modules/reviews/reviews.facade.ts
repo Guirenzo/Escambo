@@ -7,6 +7,7 @@ import { reviewsRepository, type ReviewListRow } from './reviews.repository';
  * apps/api/eslint.boundaries.mjs. Folha no grafo, não cria ciclo.
  */
 export const reviewsFacade = {
+  /** A avaliação de uma contratação com a resposta do freelancer (usada no detalhe da Sala). */
   findByContractIdWithResponse(contractId: number): Promise<ReviewListRow | undefined> {
     return reviewsRepository.findByContractIdWithResponse(contractId);
   },

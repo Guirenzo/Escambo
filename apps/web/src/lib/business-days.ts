@@ -15,6 +15,7 @@ export const DEFAULT_WITHDRAWAL_BUSINESS_DAYS: Record<WithdrawalMethod, number> 
   bank: 2,
 };
 
+// Dia da semana de um "AAAA-MM-DD" (0 = domingo, 6 = sábado), lido em UTC, sem fuso.
 const weekdayOf = (day: string): number => new Date(`${day}T00:00:00Z`).getUTCDay();
 
 /** O n-ésimo dia útil DEPOIS de `day` ("AAAA-MM-DD"): de sexta, sábado ou domingo, 1 é a segunda. */

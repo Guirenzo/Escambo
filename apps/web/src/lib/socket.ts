@@ -8,6 +8,7 @@ import { getToken, SESSION_TOKEN_EVENT } from './api';
  */
 let socket: Socket | null = null;
 
+// Devolve o socket único do app; na primeira chamada cria e conecta com o access token atual.
 export function getSocket(): Socket {
   if (!socket) {
     socket = io({
@@ -19,6 +20,7 @@ export function getSocket(): Socket {
   return socket;
 }
 
+// Desconecta e esquece o socket (logout, sessão vencida); o próximo getSocket cria outro.
 export function disconnectSocket(): void {
   socket?.disconnect();
   socket = null;

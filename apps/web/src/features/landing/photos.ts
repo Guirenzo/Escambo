@@ -14,6 +14,8 @@ export interface Photo {
 
 const BASE = '/img/pessoas';
 
+// Recebe o nome do arquivo (ex.: 'dev') e monta a Photo: a versão de 400 px como src e as duas
+// larguras (400 e 800) no srcSet.
 const portrait = (name: string): Photo => ({
   src: `${BASE}/${name}-400.webp`,
   srcSet: `${BASE}/${name}-400.webp 400w, ${BASE}/${name}.webp 800w`,

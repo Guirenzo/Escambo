@@ -15,6 +15,7 @@ supportRoutes.post('/:id/close', asyncHandler(c.close));
 
 export const adminSupportRoutes = Router();
 adminSupportRoutes.use(authenticate, requireAdmin);
+// Além de ser admin, a conta precisa estar ativa; senão responde 403.
 adminSupportRoutes.use((req, _res, next) => {
   if (req.user?.status !== 'active') {
     throw new HttpError(403, 'Acesso restrito a administradores ativos', 'admin_only');

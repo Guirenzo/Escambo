@@ -1,5 +1,6 @@
 import type { PoolConnection } from 'mysql2/promise';
 
+// Tira ids repetidos e ordena do menor para o maior: travar sempre na mesma ordem evita deadlock.
 const ordered = (ids: readonly number[]): number[] => [...new Set(ids)].sort((a, b) => a - b);
 
 /**

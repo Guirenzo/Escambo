@@ -54,11 +54,13 @@ const REASON_TEXT: Record<string, string> = {
   other: 'violar as regras do Escambo',
 };
 
+// Data em texto ISO.
 const iso = (d: Date): string => new Date(d).toISOString();
 
 /** Fuso da conta, para as datas do aviso saírem na hora dela (ADR 46). */
 const zoneOf = userZone;
 
+// Nome do alvo denunciado na fila do admin (foto, imagem do trabalho, serviço, avaliação...).
 function labelFor(type: string, info: TargetInfoRow | undefined): string {
   switch (type) {
     case 'avatar':
@@ -76,6 +78,7 @@ function labelFor(type: string, info: TargetInfoRow | undefined): string {
   }
 }
 
+// Trecho do texto (até 280 caracteres) só para avaliação e mensagem; nos outros alvos, null.
 function excerptFor(type: string, info: TargetInfoRow | undefined): string | null {
   if ((type !== 'review' && type !== 'message') || !info?.title) return null;
   const text = info.title.trim();
@@ -83,7 +86,10 @@ function excerptFor(type: string, info: TargetInfoRow | undefined): string | nul
   return text.length > 280 ? `${text.slice(0, 279)}…` : text;
 }
 
+// Busca os dados de cada alvo das denúncias (uma consulta por tipo, não por denúncia) e devolve
+// um mapa "tipo:id" → dados do alvo.
 async function describeTargets(rows: ContentReportRow[]): Promise<Map<string, TargetInfoRow>> {
+  // Os ids distintos dos alvos desses tipos.
   const idsOf = (...types: string[]): number[] => [
     ...new Set(rows.filter((r) => types.includes(r.target_type)).map((r) => r.target_id)),
   ];
@@ -281,6 +287,7 @@ async function removeContent(
     note: string | null;
   },
 ): Promise<AdminReportActionResult> {
+  // 1. Só avaliação ou mensagem; guarda o autor e a cópia do texto, se ainda estava no ar.
   const type = report.target_type;
   if (!isTextTarget(type)) {
     throw new HttpError(
@@ -294,6 +301,7 @@ async function removeContent(
     content && !content.removed_at
       ? { id: content.owner_id, snapshot: contentSnapshot(type, content) }
       : null;
+  // 2. Tira do ar e fecha as denúncias do grupo numa transação.
   const { reports, removalId } = await reportsRepository.removeContentAndClose({
     ...group,
     targetType: type,
@@ -302,6 +310,7 @@ async function removeContent(
     author,
   });
 
+  // 3. Reincidência do autor, aviso com o prazo de contestação e, na mensagem, atualiza o chat.
   let strikes: StrikeSummary | null = null;
   let accountReviewOpened = false;
   if (author && removalId !== null) {
@@ -398,6 +407,7 @@ export const moderationService = {
     result: AdminReportActionResult;
     target: { type: ReportTargetType; id: number; imageUrl: string | null };
   }> {
+    // 1. A denúncia existe e ainda está aberta.
     const report = await reportsRepository.findById(reportId);
     if (!report) throw new HttpError(404, 'Denúncia não encontrada', 'report_not_found');
     if (!OPEN.has(report.status)) {
@@ -416,16 +426,19 @@ export const moderationService = {
       note,
     };
 
+    // 2. Remover avaliação ou mensagem.
     if (action === 'remove-content') {
       return { target, result: await removeContent(adminId, reportId, report, group) };
     }
 
+    // 3. Dispensar ou resolver: só fecha as denúncias do grupo.
     if (action === 'dismiss' || action === 'resolve') {
       const status = action === 'dismiss' ? 'dismissed' : 'actioned';
       const reports = await reportsRepository.closeGroup({ ...group, status });
       return { target, result: { ...NO_REMOVAL, status, reports } };
     }
 
+    // 4. Remover imagem: impressão do arquivo e, numa transação, tira a URL, bloqueia e registra.
     if (!isImageTarget(report.target_type) || !report.image_url) {
       throw new HttpError(
         422,
@@ -447,6 +460,7 @@ export const moderationService = {
       reason: report.reason,
     });
 
+    // 5. O arquivo: quarentena (se há registro contestável) ou apagado de vez.
     // Daqui em diante a remoção já está gravada: cada passo é isolado (afterCommit).
     const ctx = { reportId, removalId };
     // Com registro, o arquivo vai para a quarentena enquanto cabe contestação; sem dono, sai de vez.
@@ -488,6 +502,7 @@ export const moderationService = {
       );
     }
 
+    // 6. Reincidência do dono, revisão da conta no limite e aviso de como contestar.
     let strikes: StrikeSummary | null = null;
     let accountReviewOpened = false;
     if (owner && removalId !== null) {

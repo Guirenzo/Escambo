@@ -12,6 +12,7 @@ export const DAY_MS = 86_400_000;
 const BRT_OFFSET_HOURS = 3;
 const MAX_DAYS = 400;
 
+// Data como texto AAAA-MM-DD, pega dos 10 primeiros caracteres do ISO (dia em UTC).
 export const isoDate = (d: Date): string => d.toISOString().slice(0, 10);
 /** Soma dias a um AAAA-MM-DD (aritmética em UTC, sem fuso no meio). */
 export const addDaysIso = (day: string, n: number): string =>

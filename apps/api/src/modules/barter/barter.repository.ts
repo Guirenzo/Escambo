@@ -67,6 +67,8 @@ export type AcceptResult =
   | { ok: true; contractOfferedId: number; contractRequestedId: number }
   | { ok: false; reason: 'conflict' | 'insufficient_balance' };
 
+// Cria uma das contratações da troca já em `accepted`, modo barter, sem taxa (líquido = preço),
+// e grava a 1ª linha do histórico. Roda na transação do aceite; devolve o id da contratação.
 async function insertBarterContract(
   conn: PoolConnection,
   agreementId: number,
@@ -146,6 +148,7 @@ const WITH_TITLES = `SELECT b.*, so.title AS offered_title, sr.title AS requeste
          LEFT JOIN services so ON so.id = b.offered_service_id
          LEFT JOIN services sr ON sr.id = b.requested_service_id`;
 
+// Lê a troca travando a linha (FOR UPDATE) até o fim da transação; undefined se não existe.
 async function lockRow(conn: PoolConnection, id: number): Promise<BarterRow | undefined> {
   const [rows] = await conn.query<BarterRow[]>(
     `SELECT * FROM barter_agreements WHERE id = :id FOR UPDATE`,
@@ -154,6 +157,8 @@ async function lockRow(conn: PoolConnection, id: number): Promise<BarterRow | un
   return rows[0];
 }
 
+// Antes da transação: garante que quem vai receber a torna já tem carteira criada.
+// false se a troca não existe.
 async function ensureTornaRecipient(id: number): Promise<boolean> {
   // As partes e o pagador são imutáveis; estado e valores continuam sob lockRow.
   const [parties] = await pool.query<RowDataPacket[]>(
@@ -170,6 +175,8 @@ async function ensureTornaRecipient(id: number): Promise<boolean> {
   return true;
 }
 
+// Marca a troca como concluída e, se a torna estava retida, liquida: sai do retido do pagador
+// e o outro lado recebe torna menos taxa no disponível. Carteira recusando é erro (rollback).
 async function completeWithTorna(
   conn: PoolConnection,
   row: BarterRow,
@@ -209,6 +216,7 @@ async function completeWithTorna(
   }
 }
 
+// Coloca a troca em disputa e devolve a torna retida ao pagador (refundTorna), na mesma conexão.
 async function disputeWithRefund(
   conn: PoolConnection,
   row: BarterRow,
@@ -358,6 +366,7 @@ export const barterRepository = {
       : null;
   },
 
+  // Uma troca pelo id, com os títulos dos serviços; undefined se não existe.
   async findById(id: number): Promise<BarterRow | undefined> {
     const [rows] = await pool.query<BarterRow[]>(`${WITH_TITLES} WHERE b.id = :id LIMIT 1`, {
       id,
@@ -365,6 +374,7 @@ export const barterRepository = {
     return rows[0];
   },
 
+  // Trocas em que o usuário é proponente ou receptor, das mais novas primeiro, uma página.
   async listForUser(userId: number, limit: number, offset: number): Promise<BarterRow[]> {
     const [rows] = await pool.query<BarterRow[]>(
       `${WITH_TITLES}
@@ -424,6 +434,7 @@ export const barterRepository = {
     try {
       await conn.beginTransaction();
 
+      // 1. Ativa a troca só se ainda está proposta (senão, conflict).
       const [upd] = await conn.query<ResultSetHeader>(
         `UPDATE barter_agreements SET status = 'active', accepted_at = NOW()
           WHERE id = :id AND status = 'proposed'`,
@@ -434,6 +445,7 @@ export const barterRepository = {
         return { ok: false, reason: 'conflict' };
       }
 
+      // 2. Trava as contas e reserva a torna pendente (sem saldo: insufficient_balance).
       await lockWalletUsers(conn, [
         params.acceptorId,
         params.contractOffered.clientId,
@@ -448,6 +460,7 @@ export const barterRepository = {
         return { ok: false, reason: 'insufficient_balance' };
       }
 
+      // 3. Cria as duas contratações recíprocas e liga os ids na troca.
       const offeredId = await insertBarterContract(
         conn,
         params.agreementId,

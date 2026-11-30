@@ -19,6 +19,8 @@ export function TimezoneBanner({ user, detected }: { user: PublicUser; detected:
   const current = timezoneLabel(user.timezone);
   const isFreelancer = user.role === 'freelancer';
 
+  // Clique em "Usar horário de..." ou "Manter...": grava o fuso escolhido com
+  // api.updateEmailPreference (PUT /api/notifications/preferences) e relê o usuário (refreshUser).
   async function choose(zone: BrazilTimezone): Promise<void> {
     if (saving) return;
     setSaving(true);

@@ -42,6 +42,8 @@ export const CATEGORY_GROUNDS = ['sky', 'lilac', 'tomato', 'amber', 'lime'] as c
 
 const NEUTRAL: CategoryArt = { Icon: Briefcase, tone: 'neutral' };
 
+// Recebe o slug da categoria raiz e devolve o ícone, o tom e as fotos dela. Sem slug ou com uma
+// categoria que não está no mapa, devolve o neutro (maleta, sem foto).
 export const categoryArt = (slug?: string | null): CategoryArt =>
   (slug && BY_SLUG[slug]) || NEUTRAL;
 
@@ -69,6 +71,7 @@ export function categoryPhoto(slug?: string | null, seed?: number): CategoryPhot
 /** Cada categoria (raiz ou subcategoria) apontando para a raiz dela. */
 export function rootsById(tree: Category[]): Map<number, Category> {
   const map = new Map<number, Category>();
+  // Desce a árvore de forma recursiva: grava o nó apontando para a raiz e repete nos filhos.
   const walk = (node: Category, root: Category): void => {
     map.set(node.id, root);
     for (const child of node.children ?? []) walk(child, root);

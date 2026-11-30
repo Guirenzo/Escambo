@@ -94,6 +94,7 @@ export const paymentsRepository = {
     await insertPaymentEvent(pool, e);
   },
 
+  // Um pagamento pelo id (de qualquer tipo); undefined se não existe.
   async findById(id: number): Promise<PaymentRow | undefined> {
     const [rows] = await pool.query<PaymentRow[]>(
       `SELECT ${COLS} FROM payments WHERE id = :id LIMIT 1`,
@@ -112,6 +113,7 @@ export const paymentsRepository = {
     return rows[0];
   },
 
+  // Depósitos (topup) de quem pagou, do mais novo para o mais antigo, uma página por vez.
   async listTopupsForUser(payerId: number, limit: number, offset: number): Promise<PaymentRow[]> {
     const [rows] = await pool.query<PaymentRow[]>(
       `SELECT ${COLS} FROM payments
@@ -138,6 +140,7 @@ export const paymentsRepository = {
     opts: SettleOptions = {},
   ): Promise<boolean> {
     const reopen = opts.reopenExpired === true && status === 'paid';
+    // Status que ainda pode liquidar: pending, ou cancelled quando reopen está ligado.
     const open = (s: string): boolean => s === 'pending' || (reopen && s === 'cancelled');
     if (status === 'paid') {
       // O pagador é imutável. O status será conferido de novo sob a trava da cobrança.

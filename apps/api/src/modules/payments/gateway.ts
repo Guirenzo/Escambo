@@ -76,8 +76,11 @@ export function buildPixPayload(p: {
 export const SIMULATED_GATEWAY = 'simulado';
 export const MERCADOPAGO_GATEWAY = 'mercadopago';
 
+// Gateway simulado: não chama nenhum provedor, só monta a cobrança local.
 export const simulatedGateway: PaymentGateway = {
   name: SIMULATED_GATEWAY,
+  // Cria a cobrança: id "sim_<referência>", código PIX copia e cola com o valor e validade de
+  // DEPOSIT_EXPIRES_MINUTES minutos a partir de agora.
   async createCharge({ amount, reference }) {
     return {
       externalId: `sim_${reference}`,
@@ -101,6 +104,8 @@ export const simulatedGateway: PaymentGateway = {
  */
 export const mercadoPagoGateway: PaymentGateway = {
   name: MERCADOPAGO_GATEWAY,
+  // Cria a preferência no Mercado Pago (validade de MERCADOPAGO_DEPOSIT_EXPIRES_HOURS horas) e
+  // devolve o link da página de pagamento; não há código PIX aqui.
   async createCharge({ amount, reference }) {
     const expiresAt = new Date(Date.now() + env.MERCADOPAGO_DEPOSIT_EXPIRES_HOURS * 3_600_000);
     const preference = await createCheckoutPreference({ amount, reference, expiresAt });
@@ -120,8 +125,10 @@ const selected = (): PaymentGateway =>
 
 /** Ponto único de troca do provedor: quem cria as cobranças novas. */
 export const paymentGateway: PaymentGateway = {
+  // O nome do gateway escolhido agora (gravado na coluna payments.gateway).
   get name() {
     return selected().name;
   },
+  // Repassa a criação da cobrança para o gateway escolhido.
   createCharge: (input) => selected().createCharge(input),
 };

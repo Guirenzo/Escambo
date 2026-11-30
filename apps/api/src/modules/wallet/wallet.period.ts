@@ -26,6 +26,7 @@ export interface WalletRange {
   to?: Date;
 }
 
+// O instante (UTC) da meia-noite do dia "AAAA-MM-DD" no fuso dado.
 function startOfDay(zone: BrazilTimezone, day: string): Date {
   const [y, m, d] = day.split('-').map(Number);
   return localInstant(zone, y!, m!, d!, 0, 0, 0);

@@ -97,8 +97,10 @@ function DueNotice({
   const now = useContractNow(c);
   const isClient = c.clientId === myId;
   const isFreelancer = c.freelancerId === myId;
+  // 1. Proposta em negociação (fora de troca): quem mostra o prazo é o NegotiationDueNotice.
   if (c.status === 'pending' && c.negotiation && c.paymentMode !== 'barter')
     return <NegotiationDueNotice contract={c} myId={myId} zone={zone} />;
+  // 2. Entregue: até quando o cliente responde antes da aprovação automática.
   if (c.status === 'delivered' && c.approvalDueAt && (isClient || isFreelancer)) {
     const when = momentText(c.approvalDueAt, zone);
     const barter = c.paymentMode === 'barter';
@@ -124,6 +126,7 @@ function DueNotice({
       </p>
     );
   }
+  // 3. Proposta aberta: até quando o freelancer aceita ou recusa (texto diferente para cada lado).
   if (c.status === 'pending' && c.proposalExpiresAt && (isClient || isFreelancer)) {
     const when = momentText(c.proposalExpiresAt, zone);
     const left = new Date(c.proposalExpiresAt).getTime() - Date.now();
@@ -193,8 +196,10 @@ const OFF_PATH: Record<string, string> = {
  * etapa, em vermelho. Para o leitor de tela, cada etapa diz se já foi, se é a atual ou se vem depois.
  */
 export function ContractStepper({ contract: c }: { contract: ContractWithHistory }) {
+  // Data da primeira vez que o histórico passou por um desses status (null se nunca passou).
   const firstAt = (statuses: string[]): string | null =>
     c.history.find((h) => statuses.includes(h.status))?.at ?? null;
+  // Índice da etapa (0 a 3) em que o status entra; -1 se não é de nenhuma.
   const reachedIndex = (status: string): number =>
     STEPS.findIndex((st) => st.statuses.includes(status));
   const off = OFF_PATH[c.status];
@@ -243,6 +248,7 @@ export function ContractStepper({ contract: c }: { contract: ContractWithHistory
 /** "Hoje", "Ontem" ou "20 de outubro": o separador de dia no chat. */
 export function chatDayLabel(iso: string, now: Date = new Date()): string {
   const day = new Date(iso);
+  // Meia-noite do dia (hora local), para comparar só a data, sem as horas.
   const start = (d: Date): number => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const diff = Math.round((start(now) - start(day)) / 86_400_000);
   if (diff === 0) return 'Hoje';
@@ -260,11 +266,13 @@ function paymentState(
 ): string {
   if (c.paymentMode === 'barter') return 'Troca de serviços · sem escrow';
   const unit = c.paymentMode === 'credits' ? 'Créditos' : 'Valor';
+  // Com marcos e em andamento, o dinheiro sai marco a marco.
   if (c.hasMilestones && (c.status === 'accepted' || c.status === 'in_progress')) {
     return c.paymentMode === 'credits'
       ? 'Créditos em escrow · liberados marco a marco'
       : 'Em escrow · liberado marco a marco';
   }
+  // Nos outros casos, a frase depende só do status do contrato.
   switch (c.status) {
     case 'pending':
       return c.paymentMode === 'credits'
@@ -305,6 +313,8 @@ function ReviewSection({ contract, myId }: { contract: ContractWithHistory; myId
   const isClient = contract.clientId === myId;
   const isFreelancer = contract.freelancerId === myId;
 
+  // "Enviar avaliação" (cliente): exige nota; manda nota e comentário via useCreateReview
+  // (POST /reviews). Mostra aviso de sucesso ou o erro.
   async function submitReview(e: FormEvent): Promise<void> {
     e.preventDefault();
     if (!rating) {
@@ -323,6 +333,8 @@ function ReviewSection({ contract, myId }: { contract: ContractWithHistory; myId
     }
   }
 
+  // "Responder" (freelancer): publica a resposta à avaliação via useRespondReview
+  // (POST /reviews/:id/response).
   async function submitReply(e: FormEvent): Promise<void> {
     e.preventDefault();
     if (!review || !reply.trim()) return;
@@ -405,6 +417,11 @@ function ReviewSection({ contract, myId }: { contract: ContractWithHistory; myId
   );
 }
 
+/**
+ * Sala da contratação: cabeçalho com status, ações e etapas; à esquerda, valores, linha do tempo e
+ * as seções (entregas, negociação, prazo, marcos, avaliação, disputa); à direita, o chat em tempo
+ * real (socket), com anexos e confirmação de leitura. As ações abrem os modais no fim da tela.
+ */
 export function SalaContratoView({
   contractId,
   onBack,
@@ -443,6 +460,8 @@ export function SalaContratoView({
   const logRef = useRef<HTMLDivElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
+  // Conta ficou só leitura (suspensa): descarta o anexo e fecha os modais de disputa, cancelar,
+  // contraproposta e aceitar contraproposta.
   useEffect(() => {
     if (!readOnly) return;
     setPending(null);
@@ -470,14 +489,17 @@ export function SalaContratoView({
   // Conecta o socket, entra na sala e ouve mensagens novas em tempo real.
   useEffect(() => {
     const socket = getSocket();
+    // Mensagem nova desta Sala: entra na lista ao vivo, sem repetir o mesmo id.
     const append = (m: ChatMessageEvent | ChatMessage): void => {
       if ('contractId' in m && m.contractId !== contractId) return;
       setLive((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
     };
+    // Conectou: marca "ao vivo" e entra na sala do contrato (evento contract:join).
     const onConnect = (): void => {
       setConnected(true);
       socket.emit('contract:join', contractId);
     };
+    // Caiu a conexão: o selo do chat volta para "offline".
     const onDisconnect = (): void => setConnected(false);
     if (socket.connected) onConnect();
     socket.on('connect', onConnect);
@@ -542,6 +564,7 @@ export function SalaContratoView({
     if (markedUpTo.current.contractId !== contractId) markedUpTo.current = { contractId, upTo: 0 };
     if (!lastUnread) return;
     const done = markedUpTo.current;
+    // Com a aba visível e algo novo, chama useMarkChatRead (POST /messaging/contracts/:id/read).
     const mark = (): void => {
       if (document.visibilityState !== 'visible' || lastUnread <= done.upTo) return;
       const previous = done.upTo;
@@ -576,6 +599,7 @@ export function SalaContratoView({
     setPending(file);
   }
 
+  // Colar no campo de mensagem: se o que foi colado é um arquivo, vira o anexo pendente.
   function onPaste(e: ClipboardEvent<HTMLInputElement>): void {
     const file = e.clipboardData.files[0];
     if (file) {
@@ -584,6 +608,7 @@ export function SalaContratoView({
     }
   }
 
+  // Soltar um arquivo arrastado sobre o chat: o 1º arquivo vira o anexo pendente.
   function onDrop(e: DragEvent<HTMLElement>): void {
     e.preventDefault();
     setDragging(false);
@@ -594,8 +619,11 @@ export function SalaContratoView({
   const sending = send.isPending || sendFile.isPending;
   // Aviso ao digitar (ADR 45): o mesmo detector da API, só para avisar antes de enviar.
   const hints = useMemo(() => offPlatformSignals(draft), [draft]);
+  // Deixa a primeira letra maiúscula (para o aviso de contato fora da plataforma).
   const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
+  // Botão "Enviar" do chat: com anexo, useSendAttachment (POST .../attachments); sem anexo,
+  // useSendMessage (POST /messaging/contracts/:id). A mensagem entra na lista e o campo é limpo.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     if (cannotWrite) return;

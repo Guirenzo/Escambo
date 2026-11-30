@@ -377,6 +377,7 @@ export const messagingRepository = {
     return rows as { id: number; file_url: string }[];
   },
 
+  // Marca o anexo da mensagem como expurgado agora, com o motivo; a mensagem continua.
   async markPurged(id: number, reason: PurgeReason): Promise<void> {
     await pool.query<ResultSetHeader>(
       `UPDATE messages SET file_purged_at = NOW(), file_purged_reason = :reason
@@ -393,6 +394,7 @@ export const messagingRepository = {
     return rows.map((r) => String(r.file_url));
   },
 
+  // Números dos anexos para o painel: ativos (e bytes), expurgados e expurgados em 30 dias.
   async attachmentStats(): Promise<{
     active: number;
     activeBytes: number;

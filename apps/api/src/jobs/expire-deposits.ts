@@ -6,6 +6,8 @@ export interface ExpireDepositsResult {
   expired: number;
 }
 
+// Job (scheduler): pede ao paymentsService.expirePending que cancele os depósitos PIX vencidos.
+// Devolve quantos foram cancelados.
 export async function runExpireDeposits(): Promise<ExpireDepositsResult> {
   const expired = await paymentsService.expirePending();
   if (expired > 0) logger.info({ expired }, 'depósitos vencidos cancelados');

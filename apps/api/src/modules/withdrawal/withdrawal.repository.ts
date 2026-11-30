@@ -126,6 +126,7 @@ export const withdrawalRepository = {
     }
   },
 
+  // Um saque pelo id, com o destino já decifrado; undefined se não existe.
   async findById(id: number): Promise<WithdrawalRow | undefined> {
     const [rows] = await pool.query<WithdrawalRow[]>(
       `SELECT ${COLS} FROM withdrawals w WHERE w.id = :id LIMIT 1`,
@@ -134,6 +135,7 @@ export const withdrawalRepository = {
     return rows[0] && openDestination(rows[0]);
   },
 
+  // Saques do usuário, dos mais novos primeiro, uma página por vez (destino decifrado).
   async listForUser(userId: number, limit: number, offset: number): Promise<WithdrawalRow[]> {
     const [rows] = await pool.query<WithdrawalRow[]>(
       `SELECT ${COLS} FROM withdrawals w WHERE w.user_id = :userId
@@ -161,6 +163,7 @@ export const withdrawalRepository = {
     return rows.map((row) => openDestination(row));
   },
 
+  // Um saque com os dados do titular (e-mail e nome), para a tela do admin.
   async findForAdmin(id: number): Promise<AdminWithdrawalRow | undefined> {
     const [rows] = await pool.query<AdminWithdrawalRow[]>(
       `${ADMIN_SELECT} WHERE w.id = :id LIMIT 1`,

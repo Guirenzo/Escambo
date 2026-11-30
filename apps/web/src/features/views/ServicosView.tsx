@@ -105,6 +105,12 @@ interface ActiveFilter {
   clear: () => void;
 }
 
+/**
+ * Tela "Serviços" (/servicos), com duas abas. "Buscar serviços": busca por texto e categoria,
+ * filtros (onde, agenda, preço, prazo, nota, favoritos), ordenação, buscas salvas e a lista
+ * paginada em cartões. "Meus serviços": os do usuário. O botão "Novo serviço" abre o formulário
+ * de publicar (ou, sem e-mail confirmado, o aviso para confirmar).
+ */
 export function ServicosView() {
   usePageTitle('Serviços');
   const { user } = useAuth();
@@ -123,6 +129,7 @@ export function ServicosView() {
   const [categoryFilter, setCategoryFilter] = useState(0);
   // filtros e ordenação: aplicam na hora (entram na chave da consulta)
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  // Muda só os filtros passados e mantém os outros; a busca (useServicesInfinite) refaz sozinha.
   const setFilter = (patch: Partial<Filters>): void => setFilters((f) => ({ ...f, ...patch }));
   const hasFilters =
     filters.minPrice !== '' ||
@@ -259,6 +266,8 @@ export function ServicosView() {
     setSearchParams({}, { replace: true });
   }, [searchParams]);
 
+  // Botão "Perto de mim": se já está ativo, desliga. Se não, pede a localização ao navegador e
+  // guarda lat/lng em geo; a busca passa a mandar lat, lng e o raio escolhido.
   function toggleNearMe(): void {
     if (geo) {
       setGeo(null);

@@ -24,6 +24,7 @@ export interface MailProvider {
 
 export const simulatedProvider: MailProvider = {
   name: 'simulated',
+  // Não envia nada: só escreve no log o destinatário e o assunto (a mensagem fica na email_outbox).
   async send(message) {
     logger.info({ to: message.to, subject: message.subject }, 'e-mail (simulado) entregue');
   },
@@ -33,6 +34,8 @@ let transporter: Transporter | null = null;
 
 export const smtpProvider: MailProvider = {
   name: 'smtp',
+  // Envia de verdade pelo SMTP. Cria o transporter do nodemailer na primeira vez e reaproveita;
+  // sem SMTP_HOST, lança erro. O remetente é o MAIL_FROM do env.
   async send(message) {
     if (!env.SMTP_HOST) throw new Error('SMTP_HOST não configurado');
     transporter ??= nodemailer.createTransport({

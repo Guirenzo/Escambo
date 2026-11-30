@@ -14,9 +14,12 @@ export interface LandingFacts {
   barter: boolean;
 }
 
+// Aceita só número finito e não negativo; qualquer outra coisa (ou ausência) vira null.
 const valid = (n: unknown): number | null =>
   typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : null;
 
+// Recebe a resposta de GET /api/settings/public (ou undefined) e monta os LandingFacts.
+// Número inválido vira null; a troca, sem resposta, fica ligada.
 export function factsFrom(settings: PublicSettings | undefined): LandingFacts {
   return {
     fee: valid(settings?.platformFeePercentage),

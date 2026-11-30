@@ -21,6 +21,7 @@ const CONSENT_LABEL: Record<string, string> = {
   data_processing: 'Tratamento de dados',
 };
 
+// Classe da etiqueta do pedido de cópia: pronta/baixada, vencida/falhou, ou em andamento.
 const exportPill = (status: string): string =>
   status === 'ready' || status === 'downloaded'
     ? 'status-completed'
@@ -28,6 +29,7 @@ const exportPill = (status: string): string =>
       ? 'status-cancelled'
       : 'status-pending';
 
+// Classe da etiqueta do pedido de exclusão: concluído, recusado ou pendente.
 const deletionPill = (status: string): string =>
   status === 'completed'
     ? 'status-completed'
@@ -59,6 +61,8 @@ export function PrivacidadeCard() {
     }
   }
 
+  // Botão "Solicitar exportação dos meus dados": chama POST /lgpd/export-requests
+  // (useRequestExport) e avisa se a cópia já está pronta ou se ainda vai ser gerada.
   async function onExport(): Promise<void> {
     try {
       const r = await requestExport.mutateAsync();
@@ -86,6 +90,8 @@ export function PrivacidadeCard() {
     }
   }
 
+  // Botão "Solicitar exclusão da conta": depois de confirmar, chama POST /lgpd/deletion-requests
+  // (useRequestDeletion) sem motivo. A plataforma analisa o pedido.
   async function onDelete(): Promise<void> {
     if (
       !window.confirm(

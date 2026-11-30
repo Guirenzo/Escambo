@@ -34,8 +34,10 @@ const COLS = `d.*, c.client_id, c.title AS contract_title,
 const JOINS = `JOIN contracts c ON c.id = d.contract_id
   JOIN users u ON u.id = d.freelancer_id
   LEFT JOIN profiles_freelancer pf ON pf.user_id = u.id`;
+// Limite seguro para o LIMIT do SQL: inteiro entre 1 e 500.
 const bounded = (n: number): number => Math.max(1, Math.min(500, Math.trunc(n) || 1));
 
+// Trava a linha do usuário (FOR UPDATE) dentro da transação e devolve id e deleted_at.
 async function lockUser(conn: PoolConnection, uid: number): Promise<RowDataPacket | undefined> {
   const [rows] = await conn.query<RowDataPacket[]>(
     'SELECT id, deleted_at FROM users WHERE id = :uid FOR UPDATE',
@@ -44,6 +46,7 @@ async function lockUser(conn: PoolConnection, uid: number): Promise<RowDataPacke
   return rows[0];
 }
 
+// Trava a desistência pelo id e devolve a linha completa (com contratação e freelancer).
 async function lockedById(conn: PoolConnection, id: number): Promise<FullDropoutRow | undefined> {
   // FOR UPDATE só na desistência: travar o JOIN da contratação inverteria a ordem contratação → usuário.
   const [locked] = await conn.query<FullDropoutRow[]>(
@@ -73,6 +76,7 @@ export const dropoutsRepository = {
       return notificationsService.persist(uid, params, conn);
     });
   },
+  // Uma desistência pelo id, com os dados da contratação e do freelancer.
   async findById(id: number, conn?: PoolConnection): Promise<FullDropoutRow | undefined> {
     const [rows] = await (conn ?? pool).query<FullDropoutRow[]>(
       `SELECT ${COLS} FROM freelancer_dropouts d ${JOINS} WHERE d.id = :id LIMIT 1`,
@@ -81,6 +85,7 @@ export const dropoutsRepository = {
     return rows[0];
   },
 
+  // A desistência de uma contratação (no máximo uma), ou undefined.
   async findByContractId(
     contractId: number,
     conn?: PoolConnection,
@@ -93,6 +98,8 @@ export const dropoutsRepository = {
     return rows[0];
   },
 
+  // As desistências do freelancer que contam: nos últimos 60 dias, sem acordo do cliente e sem
+  // decisão 'excused'. Da mais antiga para a mais nova.
   async listCounting(uid: number, now: Date, conn?: PoolConnection): Promise<FullDropoutRow[]> {
     const [rows] = await (conn ?? pool).query<FullDropoutRow[]>(
       `SELECT ${COLS} FROM freelancer_dropouts d ${JOINS}
@@ -104,6 +111,7 @@ export const dropoutsRepository = {
     return rows;
   },
 
+  // Todas as desistências do freelancer, contando ou não, da mais nova para a mais antiga.
   async listMine(uid: number): Promise<FullDropoutRow[]> {
     const [rows] = await pool.query<FullDropoutRow[]>(
       `SELECT ${COLS} FROM freelancer_dropouts d ${JOINS}
@@ -113,6 +121,7 @@ export const dropoutsRepository = {
     return rows;
   },
 
+  // Fila do admin: contestadas, ainda sem decisão nem acordo, de contas não excluídas (até 200).
   async listAppealed(): Promise<FullDropoutRow[]> {
     const [rows] = await pool.query<FullDropoutRow[]>(
       `SELECT ${COLS} FROM freelancer_dropouts d ${JOINS}
@@ -123,6 +132,7 @@ export const dropoutsRepository = {
     return rows;
   },
 
+  // O id interno do usuário a partir do ULID público, ou undefined.
   async userIdByUlid(ulid: string): Promise<number | undefined> {
     const [rows] = await pool.query<RowDataPacket[]>('SELECT id FROM users WHERE ulid = :ulid', {
       ulid,
@@ -130,6 +140,7 @@ export const dropoutsRepository = {
     return rows[0]?.id as number | undefined;
   },
 
+  // Quantas contratações o freelancer aceitou na janela de 60 dias (ou desistiu nela).
   async acceptedInWindow(uid: number, now: Date, conn?: PoolConnection): Promise<number> {
     const [rows] = await (conn ?? pool).query<RowDataPacket[]>(
       `SELECT COUNT(DISTINCT c.id) AS total FROM contracts c
@@ -142,6 +153,7 @@ export const dropoutsRepository = {
     return Number(rows[0]?.total ?? 0);
   },
 
+  // Desistências ainda não conferidas para revisão de conta (review_checked_at nulo), até `limit`.
   async findReviewPending(limit: number): Promise<FullDropoutRow[]> {
     const [rows] = await pool.query<FullDropoutRow[]>(
       `SELECT ${COLS} FROM freelancer_dropouts d ${JOINS}
@@ -196,6 +208,8 @@ export const dropoutsRepository = {
     });
   },
 
+  // Grava a contestação do freelancer, numa transação com trava. Recusa se a desistência não é
+  // dele ('not_found') ou se não pode mais contestar ('closed').
   async appeal(uid: number, id: number, text: string): Promise<DropoutMutation> {
     return inTransaction(async (conn) => {
       const owner = await lockUser(conn, uid);
@@ -212,6 +226,8 @@ export const dropoutsRepository = {
     });
   },
 
+  // Grava a decisão do admin ('excused' ou 'upheld') e a linha em admin_actions, na mesma
+  // transação. Manter (uphold) exige contestação; já decidida ou acordada é 'closed'.
   async decide(
     adminId: number,
     id: number,
@@ -268,12 +284,14 @@ export const dropoutsRepository = {
     return inTransaction(async (conn) => {
       const owner = await lockUser(conn, uid);
       if (!owner) return { checked: 0, reviewOpened: false };
+      // 1. Desistências do usuário ainda não conferidas, travadas.
       const [pending] = await conn.query<RowDataPacket[]>(
         `SELECT id FROM freelancer_dropouts WHERE freelancer_id = :uid AND review_checked_at IS NULL
          ORDER BY id ASC LIMIT ${bounded(limit)} FOR UPDATE`,
         { uid },
       );
       if (!pending.length) return { checked: 0, reviewOpened: false };
+      // 2. Conta as que valem agora; no alerta (3 ou mais), abre a revisão da conta.
       const now = clock.now();
       const rows = owner.deleted_at != null ? [] : await this.listCounting(uid, now, conn);
       const { count, alert } = dropoutSummary(rows, now);
@@ -289,6 +307,7 @@ export const dropoutsRepository = {
           conn,
         );
       }
+      // 3. Marca as pendentes como conferidas.
       for (const row of pending) {
         await conn.query<ResultSetHeader>(
           `UPDATE freelancer_dropouts SET review_checked_at = :now
