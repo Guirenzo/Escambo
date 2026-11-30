@@ -59,18 +59,20 @@ export const deliveryFilesRepository = {
       senderId: input.senderId,
       files: input.files,
     });
-    if (ids.length === 0) return ids;
-    const rows = ids.map((_, i) => `(:m${i}, :contractId, :deliveryId, :milestoneId)`).join(', ');
-    await conn.query<ResultSetHeader>(
-      `INSERT INTO delivery_files (message_id, contract_id, delivery_id, milestone_id)
-       VALUES ${rows}`,
-      {
-        contractId: target.contractId,
-        deliveryId: 'deliveryId' in target ? target.deliveryId : null,
-        milestoneId: 'milestoneId' in target ? target.milestoneId : null,
-        ...Object.fromEntries(ids.map((id, i) => [`m${i}`, id])),
-      },
-    );
+    // Um return só (Sonar S3516): sem anexo, pula o INSERT e devolve a lista vazia.
+    if (ids.length > 0) {
+      const rows = ids.map((_, i) => `(:m${i}, :contractId, :deliveryId, :milestoneId)`).join(', ');
+      await conn.query<ResultSetHeader>(
+        `INSERT INTO delivery_files (message_id, contract_id, delivery_id, milestone_id)
+         VALUES ${rows}`,
+        {
+          contractId: target.contractId,
+          deliveryId: 'deliveryId' in target ? target.deliveryId : null,
+          milestoneId: 'milestoneId' in target ? target.milestoneId : null,
+          ...Object.fromEntries(ids.map((id, i) => [`m${i}`, id])),
+        },
+      );
+    }
     return ids;
   },
 
