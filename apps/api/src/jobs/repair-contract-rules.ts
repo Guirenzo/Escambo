@@ -98,6 +98,7 @@ export async function repairDeliveryRules(): Promise<RepairDeliveryRulesResult> 
 /** A oferta 1 é uma cópia histórica, sem recontar taxas nem ratear de novo os marcos. */
 export async function repairOfferRules(now: Date): Promise<RepairOfferRulesResult> {
   const result = { offerOne: 0, closedOffers: 0 };
+  // 1. Propostas pendentes (sem troca) na oferta 1 e sem linha em contract_offers: grava a cópia.
   const [missing] = await pool.query<RowDataPacket[]>(
     `SELECT c.id FROM contracts c
       WHERE c.status = 'pending' AND c.barter_agreement_id IS NULL AND c.offer_seq = 1
@@ -163,6 +164,7 @@ export async function repairOfferRules(now: Date): Promise<RepairOfferRulesResul
     );
     result.offerOne += changed ?? 0;
   }
+  // 2. Contratações que já saíram de 'pending' com oferta ainda 'open': fecha essas ofertas.
   const [closed] = await pool.query<RowDataPacket[]>(
     `SELECT c.id FROM contracts c WHERE c.status <> 'pending'
        AND EXISTS (SELECT 1 FROM contract_offers o WHERE o.contract_id = c.id AND o.outcome = 'open')

@@ -21,6 +21,7 @@ import { money, TRADE_EXAMPLE } from './facts';
 
 const TORNA = TRADE_EXAMPLE.requested - TRADE_EXAMPLE.offered;
 
+// Atalho para desenhar um ícone do lucide no tamanho do texto, escondido do leitor de tela.
 function Ico({ Icon, size = '1.15em' }: { Icon: LucideIcon; size?: string }) {
   return <Icon size={size} strokeWidth={2} aria-hidden="true" />;
 }

@@ -57,6 +57,8 @@ function Hero({
   // A busca limpa pela vitrine (o "x" do filtro) também limpa o campo.
   useEffect(() => setText(filter.q), [filter.q]);
 
+  // Enviar a busca: não recarrega a página; passa o texto (sem espaços nas pontas) e a categoria
+  // atual para o LandingView, que filtra a vitrine. Não chama a API daqui.
   function submit(e: FormEvent): void {
     e.preventDefault();
     onSearch({ q: text.trim(), categoryId: filter.categoryId });
@@ -192,6 +194,8 @@ function Way({
   );
 }
 
+// Seção "jeitos de fechar negócio" (#jeitos): figurinhas Dinheiro, Troca (só com a troca ligada)
+// e Créditos Escambo, cada uma com o custo (a taxa vem de facts.fee).
 function Ways({ facts }: { facts: LandingFacts }) {
   const { fee, barter } = facts;
   return (
@@ -248,6 +252,7 @@ function Ways({ facts }: { facts: LandingFacts }) {
 /** As fotos da chamada final: decorativas, sem nome nem nota (são pessoas fictícias). */
 const FINAL_PHOTOS = [PORTRAITS.designer, PORTRAITS.eletricista, PORTRAITS.professora];
 
+// Chamada final do fim da página: links para /cadastro e /login e três fotos decorativas.
 function FinalCta({ barter }: { barter: boolean }) {
   return (
     <section className="lp-final" aria-labelledby="lp-final-title">

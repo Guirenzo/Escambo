@@ -44,6 +44,7 @@ function inWindow(column: string, window: MissionWindow, params: SqlParams): str
   return sql;
 }
 
+// Roda uma consulta de contagem (coluna `n`) e devolve o número; sem linha, 0.
 async function count(sql: string, params: SqlParams): Promise<number> {
   const [rows] = await pool.query<RowDataPacket[]>(sql, params);
   return Number(rows[0]?.n ?? 0);

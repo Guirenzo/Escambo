@@ -83,6 +83,7 @@ export function Pack({ categories }: { categories: Category[] }) {
   const roots = useMemo(() => rootsById(categories), [categories]);
   const list = useQuery({
     queryKey: ['landing', 'pack', page],
+    // GET /api/services?limit=5&page=N; só roda depois do clique (page 0 = pacote fechado).
     queryFn: () => api.listServices({ limit: PACK_SIZE, page }),
     enabled: page > 0,
   });

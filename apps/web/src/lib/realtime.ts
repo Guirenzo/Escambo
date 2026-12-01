@@ -18,8 +18,11 @@ export function useRealtimeNotifications(): void {
 
   useEffect(() => {
     const socket = getSocket();
+    // Chegou notificação nova: recarrega o sino e, pelo tipo, o que ela mudou. No fim mostra o
+    // título num toast (menos mensagem de chat com a Sala aberta).
     const onNotification = (n: Notification): void => {
       void qc.invalidateQueries({ queryKey: qk.notifications });
+      // Desistência: recarrega as minhas, o perfil público e as Salas.
       if (n.type.startsWith('dropout_')) {
         void qc.invalidateQueries({ queryKey: qk.myDropouts });
         void qc.invalidateQueries({ queryKey: ['publicFreelancer'] });
@@ -45,11 +48,13 @@ export function useRealtimeNotifications(): void {
         void qc.invalidateQueries({ queryKey: qk.gamification });
         void qc.invalidateQueries({ queryKey: qk.leaderboard });
       }
+      // Troca: recarrega as trocas, as contratações e os chats.
       if (n.type.startsWith('barter_')) {
         void qc.invalidateQueries({ queryKey: qk.barters });
         void qc.invalidateQueries({ queryKey: qk.contracts });
         void qc.invalidateQueries({ queryKey: ['chat'] });
       }
+      // Depósito ou saque: recarrega a carteira, o extrato, os depósitos e os saques.
       if (n.type.startsWith('deposit_') || n.type.startsWith('withdrawal_')) {
         void qc.invalidateQueries({ queryKey: qk.wallet });
         void qc.invalidateQueries({ queryKey: qk.walletTransactions });
@@ -57,18 +62,22 @@ export function useRealtimeNotifications(): void {
         void qc.invalidateQueries({ queryKey: qk.withdrawals });
         void qc.invalidateQueries({ queryKey: ['deposit'] });
       }
+      // LGPD: recarrega os pedidos de cópia e de exclusão dos dados.
       if (n.type === 'export_ready' || n.type.startsWith('deletion_')) {
         void qc.invalidateQueries({ queryKey: qk.exportRequests });
         void qc.invalidateQueries({ queryKey: qk.deletionRequests });
       }
+      // Serviço novo numa busca salva: recarrega as buscas salvas e os serviços.
       if (n.type === 'saved_search_match') {
         void qc.invalidateQueries({ queryKey: qk.savedSearches });
         void qc.invalidateQueries({ queryKey: ['services'] });
       }
+      // Avaliação recebida: recarrega os perfis e as avaliações.
       if (n.type === 'review_received') {
         void qc.invalidateQueries({ queryKey: qk.profiles });
         void qc.invalidateQueries({ queryKey: ['reviews'] });
       }
+      // Moderação: recarrega perfis, portfólio, perfil público e a lista de remoções.
       if (n.type === 'content_removed' || n.type === 'appeal_decided') {
         void qc.invalidateQueries({ queryKey: qk.profiles });
         void qc.invalidateQueries({ queryKey: ['portfolio'] });

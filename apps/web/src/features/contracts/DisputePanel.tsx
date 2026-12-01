@@ -28,6 +28,8 @@ export function DisputeModal({ contract, onClose }: { contract: Contract; onClos
   const [reason, setReason] = useState<DisputeReason>('quality');
   const [description, setDescription] = useState('');
 
+  // Clique em "Abrir disputa": fora da espera e com 10+ caracteres de descrição, chama
+  // POST /disputes (useOpenDispute) com o motivo e a descrição, avisa e fecha o modal.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     if (waiting || open.isPending || description.trim().length < 10) return;

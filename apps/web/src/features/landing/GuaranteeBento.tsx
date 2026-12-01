@@ -23,6 +23,8 @@ import { days, money, TRADE_EXAMPLE } from './facts';
  * decorativo (`aria-hidden`): o texto do bloco já diz tudo.
  */
 
+// Um bloco do mosaico: ícone, título, texto (children) e o desenho ao lado (art).
+// wide/half/dark só trocam as classes CSS (largura e fundo escuro).
 function Tile({
   id,
   Icon,
@@ -69,6 +71,8 @@ function Tile({
 
 const TIMELINE = ['Proposta', 'Aceita', 'Entregue', 'Concluída'];
 
+// Desenho do bloco "Pagamento em garantia": contratação entregue, à espera da aprovação,
+// com o valor travado em garantia.
 function EscrowArt() {
   return (
     <div className="lp-art-card">
@@ -93,6 +97,7 @@ function EscrowArt() {
   );
 }
 
+// Desenho do bloco "Pagamento por marcos": três etapas (liberada, guardada e a seguir).
 function MilestonesArt() {
   return (
     <ul className="lp-ms">
@@ -112,6 +117,7 @@ function MilestonesArt() {
   );
 }
 
+// Desenho do bloco "Chat por contratação": três balões de conversa, um com arquivo anexo.
 function ChatArt() {
   return (
     <div className="lp-chat">
@@ -125,6 +131,8 @@ function ChatArt() {
   );
 }
 
+// Desenho do bloco "Disputa mediada": barra dividida entre o que volta ao cliente e o que vai ao
+// freelancer.
 function DisputeArt() {
   return (
     <div className="lp-art-card">
@@ -164,6 +172,7 @@ const SCORE_BARS: [string, number][] = [
   ['Resposta', 88],
 ];
 
+// Desenho do bloco "Escambo Score": nota de exemplo (84 de 100) e as barras de SCORE_BARS.
 function ScoreArt() {
   return (
     <div className="lp-art-card lp-score">
@@ -185,6 +194,7 @@ function ScoreArt() {
   );
 }
 
+// Desenho do bloco "Seus dados": o arquivo meus-dados.json para baixar e o aviso de exclusão.
 function DataArt() {
   return (
     <div className="lp-art-card">
@@ -201,6 +211,8 @@ function DataArt() {
   );
 }
 
+// Seção "Combinado é garantido" da página pública (#garantia): seis blocos com as regras.
+// Recebe tacitDays (dias da aprovação automática); sem ele, o texto sai sem o número.
 export function GuaranteeBento({ tacitDays }: { tacitDays: number | null }) {
   return (
     <section className="lp-band" id="garantia" aria-labelledby="lp-guarantee-title">

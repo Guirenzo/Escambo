@@ -180,6 +180,7 @@ const TAG_HITS = String.raw`SELECT stp.service_id FROM service_tags st
  */
 function textSearch(q: string, params: SqlParams): { join: string; where?: string } {
   const search = parseTextSearch(q.trim());
+  // Um LIKE "contém" (título ou descrição) por palavra que o índice não guarda, com o parâmetro.
   const contains = (alias: string) =>
     search.contains.map((word, i) => {
       params[`qContains${i}`] = likeContains(word);
@@ -278,6 +279,7 @@ const COVER_EXPR = `(SELECT i.image_url FROM freelancer_portfolio_items i
 const OWNER_COLS = `u.ulid AS owner_ulid, pf.full_name AS owner_name, pf.avatar_url AS owner_avatar_url, pf.avg_rating AS owner_avg_rating, pf.total_reviews AS owner_total_reviews, pf.available_days AS owner_available_days, pf.available_periods AS owner_available_periods, pf.is_available AS owner_is_available, u.timezone AS owner_timezone, pf.city AS owner_city, ${COVER_EXPR} AS owner_cover_url`;
 
 export const servicesRepository = {
+  // Grava o serviço com as tags e os pacotes numa transação e devolve o id novo.
   async create(data: {
     userId: number;
     categoryId: number;
@@ -315,6 +317,7 @@ export const servicesRepository = {
     return rows.length > 0;
   },
 
+  // Um serviço pelo id, pausado inclusive; o removido (deleted_at preenchido) não volta.
   async findById(id: number): Promise<ServiceRow | undefined> {
     const [rows] = await pool.query<ServiceRow[]>(
       `SELECT * FROM services WHERE id = :id AND deleted_at IS NULL LIMIT 1`,
@@ -625,6 +628,7 @@ export const servicesRepository = {
     });
   },
 
+  // Exclusão lógica: marca deleted_at e desativa o serviço, sem apagar a linha.
   async softDelete(id: number): Promise<void> {
     await pool.query<ResultSetHeader>(
       `UPDATE services SET deleted_at = NOW(), is_active = 0 WHERE id = :id`,

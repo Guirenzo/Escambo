@@ -3,6 +3,7 @@ import { HttpError } from '../../utils/http-error';
 import { reportsRepository, type ContentReportRow } from './reports.repository';
 import { isImageTarget, type CreateReportInput } from './reports.schema';
 
+// Converte a linha de content_reports na denúncia que a API devolve (camelCase, data em ISO).
 function toReport(r: ContentReportRow): ContentReport {
   return {
     id: r.id,
@@ -23,6 +24,7 @@ export const reportsService = {
    */
   async create(reporterId: number, input: CreateReportInput): Promise<ContentReport> {
     let imageUrl: string | null = null;
+    // 1. Denúncia de imagem: confere o alvo, o dono e a repetição, e guarda o endereço atual.
     if (isImageTarget(input.targetType)) {
       const target = await reportsRepository.imageTarget(input.targetType, input.targetId);
       if (!target) throw new HttpError(404, 'Imagem não encontrada', 'report_target_not_found');
@@ -55,6 +57,7 @@ export const reportsService = {
       }
       imageUrl = target.image_url;
     }
+    // 2. Grava a denúncia como pendente e devolve.
     const id = await reportsRepository.create({
       reporterId,
       targetType: input.targetType,
@@ -74,6 +77,7 @@ export const reportsService = {
     };
   },
 
+  // As denúncias que o usuário fez (GET /api/reports).
   async listMine(reporterId: number): Promise<ContentReport[]> {
     return (await reportsRepository.listForReporter(reporterId)).map(toReport);
   },

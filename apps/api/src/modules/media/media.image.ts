@@ -26,6 +26,8 @@ export interface ProcessedImage {
   animated: boolean;
 }
 
+// Traduz a falha da sharp num 422: 'image_too_large' se passou do limite de pixels, senão
+// 'invalid_image'.
 function unreadable(err: unknown): HttpError {
   const message = err instanceof Error ? err.message : '';
   if (message.includes('pixel limit')) {
@@ -41,6 +43,7 @@ function unreadable(err: unknown): HttpError {
 /** Envio: decodifica, orienta, ajusta ao uso e reencoda em WebP sem metadados. */
 export async function processUpload(bytes: Buffer, purpose: MediaPurpose): Promise<ProcessedImage> {
   try {
+    // 1. Lê os metadados; só o portfólio pode continuar animado.
     const canAnimate = purpose === 'portfolio';
     const meta = await sharp(bytes, {
       limitInputPixels: MAX_INPUT_PIXELS,
@@ -49,6 +52,7 @@ export async function processUpload(bytes: Buffer, purpose: MediaPurpose): Promi
     const animated = canAnimate && (meta.pages ?? 1) > 1;
     let img = sharp(bytes, { limitInputPixels: MAX_INPUT_PIXELS, animated });
     if (!animated) img = img.autoOrient();
+    // 2. Avatar: quadrado recortado no centro (até 512 px); portfólio: cabe em 1600 px.
     if (purpose === 'avatar') {
       const width = meta.autoOrient?.width ?? meta.width ?? AVATAR_SIDE;
       const height = meta.autoOrient?.height ?? meta.pageHeight ?? meta.height ?? AVATAR_SIDE;
@@ -60,6 +64,7 @@ export async function processUpload(bytes: Buffer, purpose: MediaPurpose): Promi
         withoutEnlargement: true,
       });
     }
+    // 3. Reencoda em WebP e devolve os bytes e as dimensões finais.
     const { data, info } = await img
       .webp({ quality: WEBP_QUALITY })
       .toBuffer({ resolveWithObject: true });

@@ -30,6 +30,8 @@ export interface QuietPushSummaryResult {
   failed: number[];
 }
 
+// Job do resumo ao fim do silêncio (scheduler). Com o push ligado, em cada fuso manda a quem saiu
+// do silêncio um push com o que ficou retido. Devolve os ids em sent, unreachable, empty e failed.
 export async function runQuietPushSummary(now: Date = new Date()): Promise<QuietPushSummaryResult> {
   const result: QuietPushSummaryResult = {
     skipped: null,
@@ -44,6 +46,7 @@ export async function runQuietPushSummary(now: Date = new Date()): Promise<Quiet
     const due = await notificationsRepository.usersForQuietSummary(zone, hourIn(zone, now));
     for (const user of due) {
       try {
+        // 1. Avisos retidos depois da marca; sem nenhum, a pessoa vai para empty.
         const held = await notificationsRepository.listHeld(
           user.id,
           user.push_quiet_summary_id ?? 0,
@@ -52,8 +55,10 @@ export async function runQuietPushSummary(now: Date = new Date()): Promise<Quiet
           result.empty.push(user.id);
           continue;
         }
+        // 2. Trava: avança a marca até o último aviso; se outra instância já avançou, pula.
         const untilId = Math.max(...held.map((n) => n.id));
         if (!(await notificationsRepository.claimQuietSummary(user.id, untilId))) continue;
+        // 3. Um aviso vai como ele mesmo; vários viram um resumo. Envia e classifica o resultado.
         const window = quietWindowOf(user.push_quiet_start, user.push_quiet_end);
         const first = held[0]!;
         const payload =

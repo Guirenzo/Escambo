@@ -20,6 +20,8 @@ export interface StrikePolicy {
   reviewThreshold: number;
 }
 
+// Lê do painel os números da política: prazo de contestação, janela das ocorrências, dias de
+// bloqueio por ocorrência e o limite que abre a revisão da conta.
 export async function strikePolicy(): Promise<StrikePolicy> {
   const [appealWindowDays, windowDays, blockDays, reviewThreshold] = await Promise.all([
     settingsService.number('appeal_window_days'),

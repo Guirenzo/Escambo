@@ -19,6 +19,7 @@ export function MySticker({
   const { data: g } = useGamification();
   const [failed, setFailed] = useState<string | null>(null);
   const photo = avatarUrl && failed !== avatarUrl ? avatarUrl : null;
+  // Sem foto, a figurinha mostra a inicial do nome em maiúscula ("?" se o nome vier vazio).
   const initial = (name.trim()[0] ?? '?').toUpperCase();
   return (
     <span className="al-sticker al-g-amber al-foil me-sticker" {...HOLO}>

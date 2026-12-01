@@ -7,6 +7,7 @@ import { dropoutsRepository, type FullDropoutRow } from './dropouts.repository';
  * exceção listada em apps/api/eslint.boundaries.mjs. Folha no grafo, não cria ciclo.
  */
 export const dropoutsFacade = {
+  // A desistência registrada numa contratação, ou undefined se não houve.
   findByContractId(contractId: number): Promise<FullDropoutRow | undefined> {
     return dropoutsRepository.findByContractId(contractId);
   },

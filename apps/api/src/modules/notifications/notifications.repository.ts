@@ -174,6 +174,7 @@ export const notificationsRepository = {
     return res.insertId;
   },
 
+  /** Uma página das notificações do usuário, da mais nova para a mais antiga (LIMIT e OFFSET). */
   async listForUser(userId: number, limit: number, offset: number): Promise<NotificationRow[]> {
     const [rows] = await pool.query<NotificationRow[]>(
       `SELECT id, type, title, body, data, is_read, created_at
@@ -185,6 +186,7 @@ export const notificationsRepository = {
     return rows;
   },
 
+  /** Quantas notificações do usuário ainda não foram lidas (o unreadCount da lista). */
   async countUnread(userId: number): Promise<number> {
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT COUNT(*) AS c FROM notifications WHERE user_id = :userId AND is_read = 0`,
@@ -193,6 +195,10 @@ export const notificationsRepository = {
     return Number(rows[0]?.c ?? 0);
   },
 
+  /**
+   * Marca uma como lida, com a hora. O filtro pelo dono está no SQL; false se não é dele, não
+   * existe ou já estava lida.
+   */
   async markRead(id: number, userId: number): Promise<boolean> {
     const [res] = await pool.query<ResultSetHeader>(
       `UPDATE notifications SET is_read = 1, read_at = NOW()
@@ -202,6 +208,7 @@ export const notificationsRepository = {
     return res.affectedRows > 0;
   },
 
+  /** Marca todas as não lidas do usuário como lidas; devolve quantas linhas mudaram. */
   async markAllRead(userId: number): Promise<number> {
     const [res] = await pool.query<ResultSetHeader>(
       `UPDATE notifications SET is_read = 1, read_at = NOW()

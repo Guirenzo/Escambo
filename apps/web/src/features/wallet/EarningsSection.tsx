@@ -29,6 +29,7 @@ export function periodLabel(bucket: string, granularity: EarningsGranularity): s
   return granularity === 'week' ? `semana de ${brDay(bucket)}` : brDay(bucket);
 }
 
+// Número com a palavra no singular ou no plural: plural(2, 'troca', 'trocas') = "2 trocas".
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 /** "+40 créditos" / "−5 créditos": créditos nunca aparecem como reais. */
@@ -45,6 +46,8 @@ function chartSummary(e: WalletEarnings): string {
   );
 }
 
+// Conteúdo do cartão "Meus ganhos": sem ganho nenhum, um vazio explicativo; com ganhos, os números
+// do período (total, contratações, ticket médio, créditos), o gráfico de barras e a tabela.
 function Body({ e, busy }: { e: WalletEarnings; busy: boolean }) {
   if (!e.hasEarnings) {
     return (

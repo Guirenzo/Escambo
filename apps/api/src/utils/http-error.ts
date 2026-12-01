@@ -8,6 +8,7 @@ export interface HttpErrorPublicData {
  * Erro de domínio com status HTTP. O error-handler converte em resposta JSON padronizada.
  */
 export class HttpError extends Error {
+  // Recebe o status HTTP, a mensagem, o código estável (ex.: 'forbidden') e os dados públicos.
   constructor(
     public readonly statusCode: number,
     message: string,

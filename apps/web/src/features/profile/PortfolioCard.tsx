@@ -36,6 +36,7 @@ export function PortfolioCard() {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const items = portfolio.data ?? [];
   const orderKey = items.map((i) => i.id).join(',');
+  // Grava a ordem nova (todos os ids, do primeiro ao último) em PUT /profiles/portfolio/order.
   const saveOrder = (ids: number[]): void => {
     if (readOnly) return;
     reorder.mutate(ids, {
@@ -43,6 +44,7 @@ export function PortfolioCard() {
         toast.error(er instanceof Error ? er.message : 'Não foi possível mudar a ordem'),
     });
   };
+  // Arrastar com o mouse ou o dedo pela alça: ao soltar, anuncia a posição e grava a ordem.
   const { dragging, handleProps } = useDragSort({
     listRef,
     orderKey,
@@ -93,6 +95,8 @@ export function PortfolioCard() {
     saveOrder(moveItem(items, index, step).map((i) => i.id));
   }
 
+  // Clique em "Adicionar ao portfólio": exige imagem ou link e chama POST /profiles/portfolio
+  // (add do usePortfolioMutation); deu certo, limpa o formulário.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     if (!imageUrl.trim() && !externalUrl.trim()) {
@@ -116,6 +120,7 @@ export function PortfolioCard() {
     }
   }
 
+  // Botão da lixeira: chama DELETE /profiles/portfolio/:id e avisa que o trabalho saiu.
   async function removeItem(id: number): Promise<void> {
     try {
       await remove.mutateAsync(id);

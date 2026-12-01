@@ -29,6 +29,8 @@ export interface OutboxRow extends RowDataPacket {
 const COLS = `id, user_id, to_email, subject, template, text_body, status, provider, error, sent_at, created_at`;
 
 export const mailRepository = {
+  // Grava o e-mail na caixa de saída (email_outbox) e devolve o id. Aceita a conexão de uma
+  // transação já aberta; sem ela, usa o pool.
   async create(d: CreateMailInput, conn?: PoolConnection): Promise<number> {
     const [res] = await (conn ?? pool).query<ResultSetHeader>(
       `INSERT INTO email_outbox (user_id, to_email, subject, template, text_body, html_body, provider)
@@ -51,6 +53,7 @@ export const mailRepository = {
     });
   },
 
+  // O provedor aceitou: muda o e-mail para 'sent' e anota a hora do envio.
   async markSent(id: number): Promise<void> {
     await pool.query<ResultSetHeader>(
       `UPDATE email_outbox SET status = 'sent', sent_at = NOW() WHERE id = :id`,
@@ -58,6 +61,7 @@ export const mailRepository = {
     );
   },
 
+  // O envio falhou: muda para 'failed' e guarda a mensagem de erro (cortada em 500 caracteres).
   async markFailed(id: number, error: string): Promise<void> {
     await pool.query<ResultSetHeader>(
       `UPDATE email_outbox SET status = 'failed', error = :error WHERE id = :id`,

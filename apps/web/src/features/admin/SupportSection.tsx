@@ -1,6 +1,8 @@
 import { LifeBuoy } from 'lucide-react';
 import { SupportDesk } from '../support/SupportDesk';
 
+// Seção "Atendimento de suporte" do painel admin: título, explicação e a central de chamados
+// (SupportDesk) no modo da equipe.
 export function SupportSection() {
   return (
     <section id="suporte" className="stack adm-support">

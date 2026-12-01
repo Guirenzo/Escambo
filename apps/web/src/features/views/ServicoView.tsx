@@ -56,6 +56,9 @@ export function ServicoView({ serviceId }: { serviceId: number }) {
   );
 }
 
+// O corpo da página do serviço, já carregado. Monta os pedaços (resumo, favoritar, troca, dono,
+// selos) e escolhe o layout: com pacotes (seletor + tabela de comparação) ou sem (preço único).
+// "Contratar" abre o ContratarModal; o dono e o serviço pausado não veem o botão.
 function ServiceDetail({ service: s }: { service: Service }) {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -105,6 +108,8 @@ function ServiceDetail({ service: s }: { service: Service }) {
       )}
     </ul>
   );
+  // Coração de favoritar: o clique chama useToggleFavorite, que faz POST /favorites ou
+  // DELETE /favorites/service/:id, conforme já seja favorito ou não.
   const favButton = (
     <BusinessIconButton
       type="button"
@@ -145,6 +150,7 @@ function ServiceDetail({ service: s }: { service: Service }) {
       <Stars value={s.ownerRating ?? 0} count={s.ownerReviews ?? 0} size={12} />
     </div>
   );
+  // Selos ao lado do título: "Destaque" (impulsionado), "Pausado" e a modalidade.
   const flags = (
     <>
       {s.boosted && (

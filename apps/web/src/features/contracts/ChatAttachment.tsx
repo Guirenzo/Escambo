@@ -142,6 +142,8 @@ export function FileAttachment({ attachment }: { attachment: Attachment }) {
         ? FileImage
         : FileArchive;
 
+  // Clique no cartão: busca os bytes do anexo com o token (api.attachmentBlob, GET na URL do
+  // anexo) e salva no computador; se falhar, mostra o erro num aviso.
   async function download(): Promise<void> {
     setBusy(true);
     try {

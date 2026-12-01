@@ -62,8 +62,10 @@ const noDeliveryEvidence = (alias: string): string =>
                     WHERE m2.contract_id = ${alias}.id AND m2.delivered_at IS NOT NULL)
    AND NOT EXISTS (SELECT 1 FROM contract_status_history h2 WHERE h2.contract_id = ${alias}.id
                     AND (h2.new_status = 'delivered' OR h2.note LIKE 'Marco «%» entregue:%'))`;
+// Trecho SQL: a contratação já tem a abertura da disputa gravada, ou não tem entrega nenhuma.
 const singleSnapshotReady = (alias: string): string =>
   `(${alias}.delivery_dispute_opens_at IS NOT NULL OR (${noDeliveryEvidence(alias)}))`;
+// Trecho SQL do marco: abertura da disputa gravada, ou marco e contratação sem entrega nenhuma.
 const milestoneSnapshotReady = (milestone: string, contract: string): string =>
   `(${milestone}.dispute_opens_at IS NOT NULL OR
      (${milestone}.delivered_at IS NULL AND ${noDeliveryEvidence(contract)}))`;
@@ -83,6 +85,7 @@ export interface RepairDeadlinesResult extends RepairDeliveryRulesResult, Repair
   milestoneRevisionRequested: number;
 }
 
+// Roda o SELECT e chama fix em cada linha, uma por vez. Devolve quantas linhas o fix consertou.
 async function each<T extends RowDataPacket>(
   sql: string,
   params: Record<string, Date | number | string | null>,
@@ -94,6 +97,8 @@ async function each<T extends RowDataPacket>(
   return n;
 }
 
+// Roda um UPDATE e diz se mudou alguma linha. Deadlock ou espera de trava vira false (a linha fica
+// para a próxima rodada); outro erro sobe.
 async function update(
   sql: string,
   params: Record<string, Date | number | string | null>,
@@ -130,7 +135,10 @@ function repairedApprovalDue(
   return floorSecond(humanize(new Date(Math.max(computed, earliest)), zone));
 }
 
+// Job de reparo dos prazos: primeiro da lista do scheduler e também chamado no fim do db:migrate.
+// Faz os passos 1 a 10 do topo, em lotes de BATCH, e devolve quantas linhas cada passo consertou.
 export async function runRepairDeadlines(now: Date = clock.now()): Promise<RepairDeadlinesResult> {
+  // Configurações vigentes: carência, validade da proposta, dias da tácita e resposta à extensão.
   const [graceHours, expiryHours, tacitDays, extensionHours] = await Promise.all([
     settingsRepository.getNumber('deadline_grace_hours', DEFAULT_DEADLINE_GRACE_HOURS),
     settingsRepository.getNumber('proposal_expiry_hours', DEFAULT_PROPOSAL_EXPIRY_HOURS),
@@ -138,6 +146,7 @@ export async function runRepairDeadlines(now: Date = clock.now()): Promise<Repai
     settingsRepository.getNumber('extension_response_hours', DEFAULT_EXTENSION_RESPONSE_HOURS),
   ]);
 
+  // 1. Carência gravada sem o aviso de atraso: limpa grace_ends_at.
   const GRACE_WITHOUT_NOTICE = 'grace_ends_at IS NOT NULL AND overdue_notified_at IS NULL';
   const graceWithoutNotice = await each<RowDataPacket>(
     `SELECT id FROM contracts WHERE ${GRACE_WITHOUT_NOTICE} LIMIT ${BATCH}`,
@@ -150,6 +159,7 @@ export async function runRepairDeadlines(now: Date = clock.now()): Promise<Repai
         },
       ),
   );
+  // 2. Contador de pedidos de extensão zerado com pedido visível: vira 1.
   const ZERO_COUNTER =
     "extension_requests = 0 AND extension_status IN ('pending', 'accepted', 'declined')";
   const requestCounters = await each<RowDataPacket>(
@@ -160,6 +170,7 @@ export async function runRepairDeadlines(now: Date = clock.now()): Promise<Repai
         id: row.id,
       }),
   );
+  // 3. Pedido de extensão pendente fora da vez de quem entrega: fecha o pedido.
   const OUT_OF_REACH = `c.extension_status = 'pending' AND NOT ${rn029Eligible('c')}`;
   const closedExtensions = await each<RowDataPacket>(
     `SELECT c.id FROM contracts c WHERE ${OUT_OF_REACH} LIMIT ${BATCH}`,
@@ -171,6 +182,7 @@ export async function runRepairDeadlines(now: Date = clock.now()): Promise<Repai
       ),
   );
 
+  // 4. Pedido pendente sem hora de resposta: calcula no fuso do cliente.
   const respondBy = await each<RowDataPacket>(
     `SELECT c.id, c.extension_deadline_at, cu.timezone AS tz
        FROM contracts c JOIN users cu ON cu.id = c.client_id
@@ -196,6 +208,7 @@ export async function runRepairDeadlines(now: Date = clock.now()): Promise<Repai
       ),
   );
 
+  // 5. Aviso de atraso dado sem o fim da carência: aviso + carência, no fuso de quem entrega.
   const graceEnds = await each<RowDataPacket>(
     `SELECT c.id, c.overdue_notified_at, fu.timezone AS tz
        FROM contracts c JOIN users fu ON fu.id = c.freelancer_id
@@ -210,6 +223,7 @@ export async function runRepairDeadlines(now: Date = clock.now()): Promise<Repai
       }),
   );
 
+  // 6. Proposta sem validade: criação + horas vigentes, nunca depois do prazo da contratação.
   const proposalExpiry = await each<RowDataPacket>(
     `SELECT c.id, c.created_at, c.deadline_at, fu.timezone AS tz
        FROM contracts c JOIN users fu ON fu.id = c.freelancer_id
@@ -234,6 +248,7 @@ export async function runRepairDeadlines(now: Date = clock.now()): Promise<Repai
   // Não antecipar um direito legado a partir da configuração atual de aprovação tácita.
   const deliveryRules = await repairDeliveryRules();
 
+  // 7. Entrega única sem a hora da aprovação tácita: última entrega + dias da tácita.
   const approvalDue = await each<RowDataPacket>(
     `SELECT c.id, c.delivery_dispute_opens_at, cu.timezone AS tz,
             (SELECT MAX(h.created_at) FROM contract_status_history h
@@ -261,6 +276,7 @@ export async function runRepairDeadlines(now: Date = clock.now()): Promise<Repai
     },
   );
 
+  // 8. Marco entregue sem a hora da aprovação tácita: entrega do marco + dias, em transação.
   const milestoneApprovalDue = await each<RowDataPacket>(
     `SELECT m.id, m.contract_id, m.delivered_at, cu.timezone AS tz
        FROM contract_milestones m
@@ -339,6 +355,7 @@ export async function runRepairDeadlines(now: Date = clock.now()): Promise<Repai
   // 7 dias a partir dela.
   const lastDelivery = (alias: string): string =>
     `(SELECT MAX(d.created_at) FROM deliveries d WHERE d.contract_id = ${alias}.id)`;
+  // Trecho SQL: revisão sem hora do pedido, ou com hora anterior à última entrega.
   const staleContract = (alias: string): string =>
     `(${alias}.revision_requested_at IS NULL OR ${alias}.revision_requested_at < ${lastDelivery(alias)})`;
   const revisionRequested = await each<RowDataPacket>(
@@ -387,6 +404,7 @@ export async function runRepairDeadlines(now: Date = clock.now()): Promise<Repai
       ),
   );
 
+  // Por fim, a oferta 1 que faltava e as ofertas abertas de contratações já fechadas (ADR 61).
   const offerRules = await repairOfferRules(now);
   return {
     ...deliveryRules,

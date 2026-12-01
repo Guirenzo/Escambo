@@ -68,7 +68,10 @@ registerJobMetrics(JOBS.map((j) => j.name));
 let timer: NodeJS.Timeout | null = null;
 let running = false;
 
+// Uma rodada: roda os jobs da lista (JOBS por padrão) um por vez, na ordem. Chamada pelo timer do
+// startJobs e pelo script run-jobs (npm run jobs:run). A falha de um job não para os outros.
 export async function runAllJobs(jobs: Job[] = JOBS): Promise<void> {
+  // 1. Trava: se a rodada anterior ainda roda, pula esta.
   if (running) {
     logger.warn('jobs: rodada anterior ainda em andamento; pulando');
     return;
@@ -79,10 +82,12 @@ export async function runAllJobs(jobs: Job[] = JOBS): Promise<void> {
       const started = Date.now();
       const end = jobDuration.startTimer({ job_name: job.name });
       try {
+        // 2. Roda o job e conta o sucesso na métrica e no log.
         const result = await job.run();
         jobRuns.inc({ job_name: job.name, outcome: 'ok' });
         logger.info({ job: job.name, ms: Date.now() - started, result }, 'job concluído');
       } catch (err) {
+        // 3. Falha: conta o erro, registra no log e manda ao Sentry; segue para o próximo job.
         jobRuns.inc({ job_name: job.name, outcome: 'error' });
         logger.error({ job: job.name, err }, 'job falhou');
         captureError(err);
@@ -95,6 +100,8 @@ export async function runAllJobs(jobs: Job[] = JOBS): Promise<void> {
   }
 }
 
+// Chamada pelo server.ts quando a porta abre. Só age com JOBS_ENABLED e se ainda não começou:
+// a primeira rodada sai 15 s depois e as seguintes a cada JOBS_INTERVAL_MS.
 export function startJobs(): void {
   if (!env.JOBS_ENABLED || timer) return;
   const first = setTimeout(() => void runAllJobs(), 15_000);
@@ -107,6 +114,7 @@ export function startJobs(): void {
   );
 }
 
+// Para o timer das rodadas (chamada no shutdown do server.ts). Não interrompe a rodada que já roda.
 export function stopJobs(): void {
   if (timer) clearInterval(timer);
   timer = null;

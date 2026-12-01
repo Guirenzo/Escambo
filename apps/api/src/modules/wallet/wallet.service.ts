@@ -9,6 +9,7 @@ import { creditsService } from '../credits/credits.service';
 import { ledgerPage, periodRange, type WalletPeriod } from './wallet.period';
 import { walletRepository, type WalletTxRow } from './wallet.repository';
 
+// Converte uma linha do extrato de R$ (wallet_transactions) no WalletTransaction da API.
 function toWalletTransaction(r: WalletTxRow): WalletTransaction {
   return {
     id: r.id,
@@ -30,6 +31,8 @@ export const walletService = {
     await walletRepository.ensure(userId);
   },
 
+  // Saldos da carteira (R$ disponível e retido, créditos disponíveis e retidos). Com readOnly,
+  // só lê (sem carteira, tudo zero); sem ele, dá o bônus de boas-vindas e cria a carteira.
   async getBalance(userId: number, options: { readOnly?: boolean } = {}): Promise<Wallet> {
     if (options.readOnly) {
       const existing = await walletRepository.findByUserId(userId);

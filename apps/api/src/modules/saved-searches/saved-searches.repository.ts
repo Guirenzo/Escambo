@@ -53,6 +53,7 @@ export const savedSearchesRepository = {
     return res.insertId;
   },
 
+  // Quantas buscas salvas o usuário tem (o service confere o limite com isso).
   async countForUser(userId: number): Promise<number> {
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT COUNT(*) AS n FROM saved_searches WHERE user_id = :userId`,
@@ -61,6 +62,7 @@ export const savedSearchesRepository = {
     return Number(rows[0]?.n ?? 0);
   },
 
+  // Uma busca pelo id, só se for do usuário; senão undefined.
   async findForUser(id: number, userId: number): Promise<SavedSearchRow | undefined> {
     const [rows] = await pool.query<SavedSearchRow[]>(
       `SELECT ${COLS} FROM saved_searches WHERE id = :id AND user_id = :userId LIMIT 1`,
@@ -69,6 +71,7 @@ export const savedSearchesRepository = {
     return rows[0];
   },
 
+  // Todas as buscas do usuário, da mais nova para a mais antiga.
   async listForUser(userId: number): Promise<SavedSearchRow[]> {
     const [rows] = await pool.query<SavedSearchRow[]>(
       `SELECT ${COLS} FROM saved_searches WHERE user_id = :userId ORDER BY id DESC`,
@@ -116,6 +119,7 @@ export const savedSearchesRepository = {
     );
   },
 
+  // Apaga a busca se for do usuário. Devolve false se não achou nenhuma linha.
   async remove(id: number, userId: number): Promise<boolean> {
     const [res] = await pool.query<ResultSetHeader>(
       `DELETE FROM saved_searches WHERE id = :id AND user_id = :userId`,
@@ -164,6 +168,7 @@ export const savedSearchesRepository = {
     return rows;
   },
 
+  // Move o cursor do alerta (last_alert_at) para `to`; chamada pelo job de alertas.
   async advanceCursor(id: number, to: Date): Promise<void> {
     await pool.query<ResultSetHeader>(
       `UPDATE saved_searches SET last_alert_at = :to WHERE id = :id`,

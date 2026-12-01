@@ -28,6 +28,8 @@ const TONE: Record<AdminAppeal['status'], string> = {
 const isText = (a: { targetType: string }): boolean =>
   a.targetType === 'review' || a.targetType === 'message';
 
+// Textos do modal de decisão (título, botão e explicação) conforme a escolha (reverter ou manter)
+// e o tipo do conteúdo (imagem, avaliação ou mensagem).
 function copyFor(
   decision: AppealDecision,
   appeal: AdminAppeal,
@@ -53,6 +55,7 @@ function copyFor(
   };
 }
 
+// Miniatura de contestação de texto: ícone de estrela riscada (avaliação) ou de balão (mensagem).
 function TextThumb({ type }: { type: AdminAppeal['targetType'] }) {
   return (
     <span className="report-thumb icon" aria-hidden="true">
@@ -135,11 +138,14 @@ export function AppealsSection() {
   } | null>(null);
   const [note, setNote] = useState('');
 
+  // Botões Reverter/Manter: limpa a nota e abre o modal de decisão daquela contestação.
   function open(appeal: AdminAppeal, decision: AppealDecision): void {
     setNote('');
     setDeciding({ appeal, decision });
   }
 
+  // Envio do modal: useAdminAppealDecision faz POST /api/admin/appeals/:id/overturn (ou /uphold)
+  // com a nota. O aviso diz o que aconteceu (arquivo apagado, conteúdo de volta) e fecha o modal.
   async function confirm(e: FormEvent): Promise<void> {
     e.preventDefault();
     if (!deciding) return;

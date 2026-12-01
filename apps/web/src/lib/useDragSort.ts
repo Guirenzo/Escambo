@@ -64,6 +64,7 @@ interface Settle {
 function lift(row: HTMLElement): void {
   row.style.zIndex = '2';
 }
+// Tira o "por cima" da linha quando ela termina de deslizar (ou após 400 ms).
 function releaseAfterSlide(row: HTMLElement): void {
   const done = (): void => {
     row.style.zIndex = '';
@@ -72,6 +73,8 @@ function releaseAfterSlide(row: HTMLElement): void {
   window.setTimeout(done, 400); // sem transição (movimento reduzido), o transitionend pode não vir
 }
 
+// Hook do arraste: recebe a ref da lista, a chave da ordem e onDrop. Devolve o índice sendo
+// arrastado (ou null) e handleProps(index), que liga o onPointerDown na alça da linha.
 export function useDragSort({
   listRef,
   orderKey,
@@ -92,10 +95,12 @@ export function useDragSort({
   const settle = useRef<Settle | null>(null);
   const lastKey = useRef(orderKey);
   const dropRef = useRef(onDrop);
+  // Guarda o onDrop mais recente numa ref, sem refazer os callbacks.
   useLayoutEffect(() => {
     dropRef.current = onDrop;
   });
 
+  // Cancela a espera da linha solta (se houver) e devolve o que estava esperando.
   const clearSettle = useCallback((): Settle | null => {
     const pending = settle.current;
     settle.current = null;
@@ -103,6 +108,8 @@ export function useDragSort({
     return pending;
   }, []);
 
+  // Encerra o arraste. Com commit e a linha em outro lugar: espera a ordem nova e chama
+  // onDrop(de, para). Senão, tudo volta ao lugar deslizando.
   const finish = useCallback((commit: boolean): void => {
     const s = session.current;
     if (!s) return;
@@ -179,6 +186,8 @@ export function useDragSort({
     [clearSettle],
   );
 
+  // Começa o arraste na alça da linha index: mede as linhas, monta a sessão e liga os
+  // ouvintes do ponteiro, do teclado e da rolagem.
   const start = useCallback(
     (index: number, e: ReactPointerEvent<HTMLElement>): void => {
       // Um arraste por vez, e nenhum enquanto a linha anterior espera a ordem nova.
@@ -203,6 +212,7 @@ export function useDragSort({
       const last = rects[rects.length - 1]!;
       const handle = e.currentTarget;
       const scroll = window.scrollY;
+      // A sessão do arraste: posições de origem, limites do movimento e o ponteiro.
       const s: Session = {
         pointerId: e.pointerId,
         rows,
@@ -222,6 +232,7 @@ export function useDragSort({
         cleanup: () => undefined,
       };
 
+      // Move a linha arrastada com o ponteiro e desliza as outras quando o destino muda.
       const update = (): void => {
         if (!s.moved) return;
         const delta = clamp(s.clientY + window.scrollY - s.startY, s.minDelta, s.maxDelta);
@@ -234,6 +245,7 @@ export function useDragSort({
           if (i !== s.from) r.style.transform = `translateY(${shiftFor(i, s.from, to, s.step)}px)`;
         });
       };
+      // A cada quadro de animação: rola a página perto da borda e atualiza a posição.
       const tick = (): void => {
         // A lista saiu da tela (ex.: virou a tela de erro): o arraste acaba sem gravar.
         if (!rows[s.from]?.isConnected) {
@@ -256,18 +268,22 @@ export function useDragSort({
         s.moved = true;
         update();
       };
+      // Soltou o ponteiro: encerra gravando.
       const onUp = (ev: PointerEvent): void => {
         if (ev.pointerId === s.pointerId) finish(true);
       };
+      // O sistema cancelou o ponteiro: encerra sem gravar.
       const onCancel = (ev: PointerEvent): void => {
         if (ev.pointerId === s.pointerId) finish(false);
       };
+      // Esc: encerra sem gravar.
       const onKey = (ev: KeyboardEvent): void => {
         if (ev.key !== 'Escape') return;
         ev.preventDefault();
         finish(false);
       };
 
+      // Liga os ouvintes e captura o ponteiro na alça.
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
       window.addEventListener('pointercancel', onCancel);
@@ -279,6 +295,7 @@ export function useDragSort({
       } catch {
         // ponteiro já solto: o pointerup que vem em seguida encerra
       }
+      // cleanup desliga tudo o que foi ligado acima.
       s.cleanup = () => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
@@ -297,6 +314,7 @@ export function useDragSort({
     [listRef, finish],
   );
 
+  // Props da alça da linha index: o onPointerDown que começa o arraste.
   const handleProps = useCallback(
     (index: number) => ({
       onPointerDown: (e: ReactPointerEvent<HTMLElement>) => start(index, e),

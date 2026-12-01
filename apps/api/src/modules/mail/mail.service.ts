@@ -89,6 +89,8 @@ export function notificationLink(data: Record<string, unknown> | null | undefine
 const PASSWORD_RESET_PREVIEW = 'Link de redefinição protegido.';
 const PASSWORD_RESET_ERROR = 'Falha no envio do e-mail de redefinição.';
 
+// Converte uma linha da email_outbox no formato que o painel do admin mostra. No e-mail de
+// redefinição de senha, troca o texto e o erro por avisos fixos, para o link não aparecer.
 function toAdminEmail(r: OutboxRow): AdminEmail {
   const isPasswordReset = r.template === 'password_reset';
   return {
@@ -137,11 +139,13 @@ export const mailService = {
     vars: TemplateVars;
     requireActiveUser?: boolean;
   }): Promise<{ id: number | null; delivered: boolean }> {
+    // 1. Sem provedor (MAIL_PROVIDER=off): não registra nem envia
     const provider = activeMailProvider();
     if (!provider) return { id: null, delivered: false };
     let id: number | null = null;
     let delivered = false;
     try {
+      // 2. Monta o e-mail pelo modelo e grava na caixa de saída (com trava, se pedir conta ativa)
       const mail = renderEmail(params.template, params.vars);
       const isPasswordReset = params.template === 'password_reset';
       // A caixa de saída registra a entrega. A credencial de uso único vai só ao provedor.
@@ -160,6 +164,7 @@ export const mailService = {
           : await mailRepository.createIfActive({ ...draft, userId: params.userId })
         : await mailRepository.create(draft);
       if (id === null) return { id: null, delivered: false };
+      // 3. Entrega pelo provedor; se falhar, tenta marcar 'failed' na caixa de saída
       try {
         await provider.send({ to: params.to, ...mail });
         delivered = true;
@@ -201,6 +206,7 @@ export const mailService = {
     return { id, delivered };
   },
 
+  // GET /admin/emails: os últimos e-mails da caixa de saída (de um usuário, se vier o userId).
   async listRecent(limit: number, userId: number | null): Promise<AdminEmail[]> {
     return (await mailRepository.listRecent(limit, userId)).map(toAdminEmail);
   },

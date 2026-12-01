@@ -5,11 +5,14 @@ import { auditService } from '../audit/audit.service';
 import { deletionRequestSchema, exportIdParamSchema, recordConsentSchema } from './lgpd.schema';
 import { lgpdService } from './lgpd.service';
 
+// Pega da requisição o IP e o navegador (user-agent), gravados no consentimento e na auditoria.
 const ctx = (req: Request) => ({
   ip: req.ip ?? null,
   userAgent: req.headers['user-agent'] ?? null,
 });
 
+// POST /api/lgpd/consents: valida o corpo (tipo, versão, aceitou), grava o consentimento do
+// usuário logado, registra na auditoria e devolve 201 com o consentimento.
 export async function recordConsent(req: Request, res: Response): Promise<void> {
   const input = recordConsentSchema.parse(req.body);
   const consent = await lgpdService.recordConsent(req.user!.uid, input, ctx(req));
@@ -23,10 +26,13 @@ export async function recordConsent(req: Request, res: Response): Promise<void> 
   res.status(201).json(consent);
 }
 
+// GET /api/lgpd/consents: devolve o histórico de consentimentos do usuário logado.
 export async function getConsents(req: Request, res: Response): Promise<void> {
   res.json(await lgpdService.getConsents(req.user!.uid));
 }
 
+// POST /api/lgpd/deletion-requests: abre o pedido de exclusão da conta (motivo opcional),
+// registra na auditoria e devolve 201 com o pedido. Quem decide depois é o admin.
 export async function requestDeletion(req: Request, res: Response): Promise<void> {
   const { reason } = deletionRequestSchema.parse(req.body);
   const request = await lgpdService.requestDeletion(req.user!.uid, reason ?? null);
@@ -40,10 +46,13 @@ export async function requestDeletion(req: Request, res: Response): Promise<void
   res.status(201).json(request);
 }
 
+// GET /api/lgpd/deletion-requests: lista os pedidos de exclusão do usuário logado.
 export async function getDeletionRequests(req: Request, res: Response): Promise<void> {
   res.json(await lgpdService.getDeletionRequests(req.user!.uid));
 }
 
+// POST /api/lgpd/export-requests: gera na hora a cópia dos dados do usuário (portabilidade),
+// registra na auditoria e devolve 201 com o pedido (pronto ou com falha).
 export async function requestExport(req: Request, res: Response): Promise<void> {
   const request = await lgpdService.requestExport(req.user!.uid);
   void auditService.log({
@@ -57,6 +66,7 @@ export async function requestExport(req: Request, res: Response): Promise<void> 
   res.status(201).json(request);
 }
 
+// GET /api/lgpd/export-requests: lista as cópias de dados pedidas pelo usuário logado.
 export async function getExportRequests(req: Request, res: Response): Promise<void> {
   res.json(await lgpdService.getExportRequests(req.user!.uid));
 }

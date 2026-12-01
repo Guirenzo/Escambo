@@ -4,9 +4,11 @@ import type { Contract, RevisionState } from '@escambo/types';
 export const revisionsExhausted = (state: RevisionState | null | undefined): boolean =>
   state != null && state.limit !== null && state.used >= state.limit;
 
+// Texto das revisões usadas: "2 de 3" ou, sem limite, "2 usadas · sem limite".
 export const revisionCount = (state: RevisionState): string =>
   state.limit === null ? `${state.used} usadas · sem limite` : `${state.used} de ${state.limit}`;
 
+// true enquanto a disputa ainda não pode ser aberta (disputeOpensAt no futuro).
 export const disputeWaiting = (c: Pick<Contract, 'disputeOpensAt'>, now = Date.now()): boolean =>
   c.disputeOpensAt != null && Date.parse(c.disputeOpensAt) > now;
 

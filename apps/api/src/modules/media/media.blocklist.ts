@@ -11,6 +11,7 @@ import { PERCEPTUAL_MATCH_BITS, type ImageFingerprint } from './media.image';
  * contestação (ADR 41) tira a linha.
  */
 export const mediaBlocklist = {
+  // Põe a imagem removida na lista (sha256 e dHash), na transação da moderação. Devolve o id.
   async add(
     conn: PoolConnection,
     d: { print: ImageFingerprint; reportId: number; adminId: number },
@@ -28,10 +29,13 @@ export const mediaBlocklist = {
     return res.insertId;
   },
 
+  // Tira a linha da lista (remoção revertida na contestação), na transação de quem chama.
   async remove(conn: PoolConnection, id: number): Promise<void> {
     await conn.query<ResultSetHeader>(`DELETE FROM media_blocklist WHERE id = :id`, { id });
   },
 
+  // A imagem bate com alguma bloqueada? Mesmo sha256, ou dHash com até PERCEPTUAL_MATCH_BITS
+  // bits de diferença. Usada no upload (POST /api/media).
   async matches(print: ImageFingerprint): Promise<boolean> {
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT id FROM media_blocklist

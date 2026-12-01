@@ -7,6 +7,7 @@ import { notificationsService } from '../notifications/notifications.service';
 import { disputesRepository, type DisputeRow } from './disputes.repository';
 import type { OpenDisputeInput } from './disputes.schema';
 
+// Converte a linha do banco (snake_case) no objeto Dispute que a API devolve.
 export function toDispute(r: DisputeRow): Dispute {
   return {
     id: r.id,
@@ -23,12 +24,16 @@ export function toDispute(r: DisputeRow): Dispute {
 }
 
 export const disputesService = {
+  // Abre a disputa manual (RN-062) a pedido de uma das partes. Cedo demais ou status que não
+  // permite: 409. Avisa a outra parte e devolve a disputa criada.
   async open(userId: number, input: OpenDisputeInput): Promise<Dispute> {
+    // 1. A contratação existe e quem pede é cliente ou freelancer dela.
     const contract = await contractsFacade.findById(input.contractId);
     if (!contract) throw new HttpError(404, 'Contratação não encontrada', 'contract_not_found');
     if (contract.client_id !== userId && contract.freelancer_id !== userId) {
       throw new HttpError(403, 'Você não participa desta contratação', 'forbidden');
     }
+    // 2. O repository grava a disputa (ou recusa: too_early ou estado que não permite).
     const result = await disputesRepository.createManual(
       {
         ulid: ulid(),
@@ -68,10 +73,12 @@ export const disputesService = {
     return toDispute((await disputesRepository.findById(id))!);
   },
 
+  // As disputas das contratações em que o usuário é cliente ou freelancer.
   async listMine(userId: number): Promise<Dispute[]> {
     return (await disputesRepository.listForUser(userId)).map(toDispute);
   },
 
+  // Uma disputa pelo id: 404 se não existe; 403 se o usuário não é parte da contratação.
   async getById(id: number, userId: number): Promise<Dispute> {
     const dispute = await disputesRepository.findById(id);
     if (!dispute) throw new HttpError(404, 'Disputa não encontrada', 'dispute_not_found');

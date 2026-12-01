@@ -72,6 +72,8 @@ export interface SavedNotification {
   params: NotifyInput;
 }
 
+// Converte a linha do banco na notificação da API: abre o JSON de `data` (se vier como texto),
+// troca is_read 0/1 por booleano e a data por texto ISO.
 export function toNotification(r: NotificationRow): Notification {
   const data =
     r.data == null
@@ -169,6 +171,8 @@ export const notificationsService = {
     }
   },
 
+  // GET /notifications: busca a página pedida (pula (page - 1) * limit) e conta as não lidas,
+  // em paralelo. Devolve os itens, o total de não lidas, a página e o limite.
   async list(userId: number, page: number, limit: number): Promise<NotificationList> {
     const [rows, unreadCount] = await Promise.all([
       notificationsRepository.listForUser(userId, limit, (page - 1) * limit),
@@ -177,17 +181,21 @@ export const notificationsService = {
     return { items: rows.map(toNotification), unreadCount, page, limit };
   },
 
+  // Marca uma notificação como lida. 404 se ela não existe, não é do usuário ou já estava lida.
   async markRead(id: number, userId: number): Promise<void> {
     const ok = await notificationsRepository.markRead(id, userId);
     if (!ok) throw new HttpError(404, 'Notificação não encontrada', 'notification_not_found');
   },
 
+  // Marca todas as não lidas do usuário como lidas; devolve quantas mudaram.
   async markAllRead(userId: number): Promise<number> {
     return notificationsRepository.markAllRead(userId);
   },
 
   // ---------- Preferência de e-mail (ADR 27) ----------
 
+  // GET /notifications/preferences: frequência dos e-mails, hora do resumo, fuso e silêncio do
+  // push, lidos da conta; o que não foi escolhido volta com o padrão.
   async getEmailPreference(userId: number): Promise<EmailPreference> {
     const user = await authFacade.findById(userId);
     return {
@@ -216,10 +224,12 @@ export const notificationsService = {
     user: { id: number; email: string; last_digest_at: Date | null },
     now: Date,
   ): Promise<number> {
+    // 1. Pega o que chegou desde o último resumo (ou 24 h), com os de prazo curto primeiro.
     const since = user.last_digest_at ?? new Date(now.getTime() - 24 * 3_600_000);
     const rows = await notificationsRepository.listSince(user.id, since, {
       first: [...DEADLINE_FIRST_TYPES],
     });
+    // 2. Tendo algo, manda um e-mail só com título, texto e link de cada notificação.
     if (rows.length > 0) {
       const items = rows.map(toNotification).map((n) => ({
         title: n.title,
@@ -234,6 +244,7 @@ export const notificationsService = {
         ...(rows.some((r) => GUARDED_EMAIL_TYPES.has(r.type)) ? { requireActiveUser: true } : {}),
       });
     }
+    // 3. Marca o dia como tratado mesmo sem e-mail, para não rodar de novo hoje.
     await notificationsRepository.markDigest(user.id, now);
     return rows.length;
   },

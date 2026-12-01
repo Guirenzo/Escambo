@@ -137,6 +137,9 @@ function LedgerRow({ t }: { t: WalletTransaction }) {
   );
 }
 
+// Tela da Carteira (rota /carteira): cartão do saldo, retido e créditos, ganhos, extrato em
+// reais ou em créditos (com filtro de período), formulário de saque, lista de saques e depósitos.
+// O saque só aparece com e-mail confirmado e, para quem precisa, com o CPF validado.
 export function CarteiraView() {
   usePageTitle('Carteira');
   const { user } = useAuth();
@@ -182,6 +185,8 @@ export function CarteiraView() {
     settings?.withdrawalBusinessDays?.[method] ?? DEFAULT_WITHDRAWAL_BUSINESS_DAYS[method];
   const now = Date.now();
 
+  // Envio do formulário de saque: chama POST /withdrawals (useRequestWithdrawal). Com sucesso,
+  // avisa o prazo e limpa os campos; com erro, mostra a mensagem da API num toast.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     // Só os dados do destino escolhido vão para a API (RF-045: PIX ou transferência bancária).
@@ -206,6 +211,8 @@ export function CarteiraView() {
     }
   }
 
+  // Botão "Cancelar" de um saque ainda aguardando: chama POST /withdrawals/:id/cancel
+  // (useCancelWithdrawal) e avisa que o valor voltou para o saldo.
   async function cancel(id: number): Promise<void> {
     try {
       await cancelWithdrawal.mutateAsync(id);

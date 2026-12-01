@@ -1,3 +1,37 @@
+/**
+ * Service das contratações (camada de service): o coração do Escambo, a contratação com escrow.
+ * Pra que serve: guarda as regras de negócio da contratação. Quem pode fazer cada ação, em que
+ * status, com que prazo, e quanto dinheiro sai e entra de cada carteira em cada passo.
+ * Com quem conversa: é chamado pelo controller (contracts.controller.ts) e pelos jobs (aprovação
+ * tácita, prazos, propostas vencidas). Chama o contractsRepository e o milestonesRepository,
+ * que falam com o MySQL, e os services e fachadas de outros módulos (carteira, disputas,
+ * avisos, perfis, serviços).
+ *
+ * O escrow em palavras simples (P13). Cada carteira tem dois saldos: o disponível (balance), que
+ * a pessoa pode usar ou sacar, e o retido (balance_pending), guardado e ainda não liberado.
+ *  - Proposta (create): o preço sai do disponível do cliente e vai para o retido dele (reserva).
+ *  - Aceite (accept): o retido do cliente perde o preço e o retido do freelancer ganha o
+ *    líquido (preço menos a taxa); a diferença é a taxa da plataforma (RN-031, padrão 15%).
+ *  - Aprovação (approve, ou a tácita do job, padrão 5 dias): o líquido sai do retido e entra
+ *    no disponível do freelancer (RN-033).
+ *  - Recusa, expiração ou cancelamento antes do aceite: a reserva volta inteira ao cliente.
+ *  - Cancelamento depois do aceite: o retido é repartido pela conta de cancel-policy.ts (RN-025).
+ * Exemplo com 15%: proposta de R$ 100,00. O cliente paga 100, o freelancer recebe 85 e a taxa
+ * é 15. Em créditos (time-bank) não há taxa e os créditos só saem do cliente no aceite.
+ * Toda mudança de status acontece na mesma transação que o dinheiro e o extrato (ADR 2).
+ *
+ * Índice:
+ *  - Leitura: toContract, toMilestone, toDelivery (a linha do banco vira o JSON da API).
+ *  - Arquivos da entrega: prepareDeliveryFiles, discardDeliveryFiles, announceDeliveryFiles.
+ *  - Conferências: assertParty, assertClient, assertFreelancer (403), assertStatus (409).
+ *  - Dinheiro: releaseHoldEffects (devolve a reserva), applyTransition (409 se o status mudou),
+ *    completeDelivered (conclui e libera o escrow), quote (a conta do cancelamento).
+ *  - contractsService: create, listMine, getById, counter, accept, acceptCounter, reject,
+ *    deliver, approve, approveTacitly, requestRevision, grantRevision, cancel.
+ *  - Prazos (RN-021, RN-028, RN-029): requestExtension, resolveExtension, expireExtension,
+ *    expireProposal, notifyOverdue, openOverdueDispute (a disputa automática por prazo).
+ *  - Marcos (RN-069): deliverMilestone, approveMilestone, approveMilestonesTacitly e revisões.
+ */
 import { ulid } from 'ulid';
 import type {
   BrazilTimezone,
@@ -167,11 +201,13 @@ import type { StatusChangeSource } from './status-history';
 
 export { cashSettlement } from './cancel-policy';
 
+// Unidades de tempo em milissegundos: uma hora e um dia.
 const H = 3_600_000;
 const DAY = 24 * H;
 /** A proposta precisa dar ao freelancer pelo menos isso para responder (ADR 57). */
 const MIN_PROPOSAL_WINDOW_MS = H;
 
+// Ajudantes de data: iso devolve o texto ISO (ou null); date devolve o Date (ou null).
 const iso = (d: Date | string | null | undefined): string | null =>
   d ? new Date(d).toISOString() : null;
 const date = (d: Date | string | null | undefined): Date | null => (d ? new Date(d) : null);
@@ -182,10 +218,16 @@ interface ViewCtx {
   graceHours: number;
 }
 
+// Monta o ViewCtx: o agora (clock) e a carência de prazo lida das configurações
+// (deadline_grace_hours). Usado antes de cada toContract.
 async function viewCtx(): Promise<ViewCtx> {
   return { now: clock.now(), graceHours: await settingsService.number('deadline_grace_hours') };
 }
 
+/**
+ * Converte a linha do banco (nomes em snake_case, DECIMAL que chega como texto) no Contract
+ * que a API devolve, com os campos calculados do prazo e da negociação.
+ */
 function toContract(row: ContractRow, ctx: ViewCtx): Contract {
   const d = deadlineView(row, { ...ctx, zone: freelancerZoneOf(row) });
   return {
@@ -269,6 +311,8 @@ function toContract(row: ContractRow, ctx: ViewCtx): Contract {
   };
 }
 
+// Percentual da taxa gravado na proposta (feePctOf). Se os dados não fecham, devolve undefined
+// em vez de lançar erro: assim a leitura da contratação nunca quebra.
 function readablePct(row: ContractRow): number | undefined {
   try {
     return feePctOf({ ...row, fee_percentage: row.fee_percentage ?? null });
@@ -276,6 +320,8 @@ function readablePct(row: ContractRow): number | undefined {
     return undefined;
   }
 }
+// Igual ao readablePct, mas para negociar: sem percentual confiável, responde 409
+// offer_fee_invalid em vez de seguir com uma taxa errada.
 function negotiationPct(row: ContractRow): number {
   const pct = readablePct(row);
   if (pct === undefined)
@@ -286,12 +332,16 @@ function negotiationPct(row: ContractRow): number {
     );
   return pct;
 }
+// Confere que a pessoa responde à oferta atual: o seq enviado tem de bater com o do banco
+// (a partir da 2ª oferta ele é obrigatório). Senão, 409 offer_changed. Devolve o seq atual.
 function assertOfferSeq(row: ContractRow, seq?: number): number {
   const current = Number(row.offer_seq ?? 1);
   if ((current > 1 && seq === undefined) || (seq !== undefined && seq !== current))
     throw new HttpError(409, 'A oferta mudou. Confira os termos atuais na Sala.', 'offer_changed');
   return current;
 }
+// Confere que a oferta ainda vale: 409 proposal_expired se o tempo de resposta acabou e
+// 409 deadline_passed se o prazo de entrega da oferta já passou.
 function assertOfferOpen(row: ContractRow, now: Date, deadline = row.deadline_at): void {
   if (row.proposal_expires_at && new Date(row.proposal_expires_at).getTime() <= now.getTime())
     throw new HttpError(
@@ -306,6 +356,8 @@ function assertOfferOpen(row: ContractRow, now: Date, deadline = row.deadline_at
       'deadline_passed',
     );
 }
+// Guarda extra para o UPDATE: só muda a contratação se a oferta (offer_seq) e o preço
+// reservado ainda forem os que lemos. Evita gravar em cima de outra resposta simultânea.
 function offerGuard(row: ContractRow): { sql: string; params: Record<string, unknown> } {
   return {
     sql: 'AND c.offer_seq = :gOfferSeq AND c.price = :gHeldPrice',
@@ -313,6 +365,8 @@ function offerGuard(row: ContractRow): { sql: string; params: Record<string, unk
   };
 }
 
+// Converte a linha de um marco no Milestone da API: valores em número, datas em ISO,
+// revisões usadas/limite e os anexos entregues naquele marco.
 function toMilestone(
   m: MilestoneRow,
   row: ContractRow,
@@ -358,6 +412,7 @@ function deliveryFiles(raw: unknown): string[] {
   return Array.isArray(value) ? value.filter((f): f is string => typeof f === 'string') : [];
 }
 
+// Converte a linha de uma entrega no ContractDelivery da API: mensagem, links, anexos e data.
 function toDelivery(d: DeliveryRow, files: readonly DeliveryFileRow[] = []): ContractDelivery {
   return {
     id: d.id,
@@ -420,6 +475,7 @@ function announceDeliveryFiles(contractId: number, attachments: DeliveryFilesInp
     );
 }
 
+// true se a contratação é por marcos (coluna has_milestones vem do banco como 0/1).
 const hasMilestones = (row: ContractRow): boolean => Boolean(Number(row.has_milestones ?? 0));
 
 /** Por marcos, algum marco já foi entregue: nenhum texto pode dizer "sem entrega". */
@@ -439,6 +495,8 @@ function assertSingleDelivery(row: ContractRow): void {
 
 type RevisionBudget = { revision_limit?: number | null; revisions_used?: number };
 
+// Antes de pedir revisão: se as revisões sem custo acabaram (RN-023), responde 409
+// revision_limit, com a data a partir da qual dá para abrir disputa quando houver.
 function assertRevisionsAvailable(
   unit: RevisionBudget,
   milestone = false,
@@ -464,6 +522,8 @@ function assertRevisionsAvailable(
     );
 }
 
+// Antes do freelancer liberar mais uma revisão: só vale se há limite e ele já foi todo usado.
+// Sem limite, ou com revisão sobrando, responde 409.
 function assertRevisionGrant(unit: RevisionBudget): void {
   if (unit.revision_limit == null)
     throw new HttpError(409, 'Esta entrega já tem revisões sem limite.', 'revision_unlimited');
@@ -491,6 +551,7 @@ const creditsOf = (row: ContractRow): number => Math.round(Number(row.freelancer
 const reviewUntil = (completedAt: Date): Date =>
   new Date(completedAt.getTime() + REVIEW_WINDOW_DAYS * DAY);
 
+/** Lê a contratação pelo id; se não existe, 404 contract_not_found. */
 async function loadOr404(id: number): Promise<ContractRow> {
   const row = await contractsRepository.findById(id);
   if (!row) throw new HttpError(404, 'Contratação não encontrada', 'contract_not_found');
@@ -502,18 +563,22 @@ async function load(id: number): Promise<Contract> {
   return toContract(await loadOr404(id), await viewCtx());
 }
 
+/** Conferência de dono (P9): só o cliente ou o freelancer desta contratação; senão 403. */
 function assertParty(row: ContractRow, uid: number): void {
   if (row.client_id !== uid && row.freelancer_id !== uid) {
     throw new HttpError(403, 'Você não participa desta contratação', 'forbidden');
   }
 }
+// Mais estritas: só o cliente (aprovar, pedir revisão) ou só o freelancer (aceitar, entregar).
 function assertClient(row: ContractRow, uid: number): void {
   if (row.client_id !== uid) throw new HttpError(403, 'Ação exclusiva do cliente', 'forbidden');
 }
+// Só o freelancer desta contratação passa; qualquer outro usuário leva 403.
 function assertFreelancer(row: ContractRow, uid: number): void {
   if (row.freelancer_id !== uid)
     throw new HttpError(403, 'Ação exclusiva do freelancer', 'forbidden');
 }
+/** A máquina de estados: a ação só vale nos status listados; fora deles, 409. */
 function assertStatus(row: ContractRow, allowed: ContractStatus[]): void {
   if (!allowed.includes(row.status as ContractStatus)) {
     throw new HttpError(409, `Ação não permitida no status "${row.status}"`, 'invalid_transition');
@@ -524,9 +589,14 @@ function assertStatus(row: ContractRow, allowed: ContractStatus[]): void {
 function releaseHoldEffects(row: ContractRow): WalletEffect[] {
   if (row.payment_mode !== 'cash') return [];
   const price = Number(row.price);
+  // Um efeito só: o retido do cliente perde o preço e o disponível ganha o mesmo valor.
   return [{ userId: row.client_id, pendingDelta: -price, balanceDelta: price, reason: 'refund' }];
 }
 
+/**
+ * Chama a troca de status do repository. false quer dizer que outra requisição mudou a
+ * contratação antes (ou a guarda não bateu): vira 409, e nada foi gravado.
+ */
 async function applyTransition(
   params: Parameters<typeof contractsRepository.transition>[0],
 ): Promise<void> {
@@ -567,6 +637,8 @@ async function completeDelivered(
   const isCredits = row.payment_mode === 'credits';
   const net = Number(row.freelancer_net);
   const credits = creditsOf(row);
+  // A liberação: o líquido sai do retido do freelancer e entra no disponível dele (RN-033).
+  // Ex.: contrato de R$ 100 com 15%: o retido dele cai 85 e o disponível sobe 85.
   const releaseEffect = isBarter
     ? {}
     : isCredits
@@ -585,6 +657,7 @@ async function completeDelivered(
             },
           ],
         };
+  // Status, histórico e dinheiro numa transação só; XP e troca vêm depois, fora dela.
   await applyTransition({
     id: row.id,
     changedBy,
@@ -634,10 +707,12 @@ async function quote(
   by: 'client' | 'freelancer',
   now: Date,
 ): Promise<{ terms: CancelTerms; price: number; net: number; credits: number }> {
+  // 1. O escrow em jogo: por marcos, só o que ainda não foi liberado; senão, o valor cheio.
   const remaining = hasMilestones(row) ? await milestonesRepository.escrowRemaining(row.id) : null;
   const price = remaining ? remaining.price : Number(row.price);
   const net = remaining ? remaining.net : Number(row.freelancer_net);
   const credits = remaining ? Math.round(remaining.net) : creditsOf(row);
+  // 2. Monta a situação e pede a conta ao cancelTerms (cancel-policy.ts).
   const input: CancelInput = {
     by,
     status: row.status,
@@ -658,6 +733,7 @@ async function quote(
     credits,
   };
   const terms = cancelTerms(input);
+  // 3. Desistência do freelancer: acrescenta a prévia da contagem de desistências (RN-026).
   if (terms.allowed && by === 'freelancer' && ['withdrawal', 'barter'].includes(terms.stage!)) {
     const preview = withdrawalPreview(
       await dropoutsFacade.listCounting(row.freelancer_id, now),
@@ -731,6 +807,7 @@ async function chosenPackage(
   tier: ServicePackage['tier'] | undefined,
   price: number,
 ): Promise<ServicePackage | null> {
+  // Sem pacotes e sem nível: segue sem pacote. Depois: nível exigido, existente e preço igual.
   const packages = (await servicesFacade.packagesByServiceIds([serviceId])).get(serviceId) ?? [];
   if (packages.length === 0 && !tier) return null;
   if (!tier) {
@@ -782,8 +859,16 @@ function packageDeadline(
   return requested;
 }
 
+/** As ações da contratação: cada uma confere quem pede e o status, e só então grava. */
 export const contractsService = {
+  /**
+   * Cria a proposta (P13). Recebe o id do cliente (do token) e o corpo validado; devolve a
+   * contratação em `pending`. Confere o freelancer e o serviço, calcula a taxa, o líquido e os
+   * prazos e manda o repository gravar tudo numa transação, já reservando o preço na carteira
+   * do cliente. Sem saldo: 402. Já existe contratação aberta com o mesmo freelancer: 409.
+   */
   async create(clientId: number, input: CreateContractInput): Promise<Contract> {
+    // Ninguém contrata a si mesmo (400 self_contract).
     if (input.freelancerId === clientId) {
       throw new HttpError(400, 'Você não pode contratar a si mesmo', 'self_contract');
     }
@@ -825,6 +910,7 @@ export const contractsService = {
     ) {
       throw notFound();
     }
+    // A hora vem do relógio da API (utils/clock.ts), o mesmo em todo o fluxo (ADR 57).
     const now = clock.now();
     // Contratos em créditos (time-bank) são P2P e não cobram taxa da plataforma.
     const isCredits = input.paymentMode === 'credits';
@@ -832,6 +918,10 @@ export const contractsService = {
     const feeRate = await settingsService.feeRate();
     if (isCredits && !Number.isInteger(input.price))
       throw new HttpError(422, 'Créditos devem ser inteiros.', 'invalid_offer');
+    // Cálculo da taxa (RN-031): taxa = preço x percentual do painel (padrão 15%), arredondada
+    // em centavos por money(); líquido = preço menos a taxa. Ex.: R$ 100,00 dá taxa de 15,00 e
+    // líquido de 85,00. Taxa, líquido e percentual são gravados no contrato: se o admin mudar o
+    // percentual depois, esta contratação continua com o dela.
     const platformFee = isCredits ? 0 : money(input.price * feeRate);
     const freelancerNet = money(input.price - platformFee);
 
@@ -843,6 +933,7 @@ export const contractsService = {
       'proposal_expiry_hours',
       DEFAULT_PROPOSAL_EXPIRY_HOURS,
     );
+    // Prazo de entrega: o enviado, cortado no segundo; com pacote, nunca antes do dele.
     let deadline = input.deadlineAt ? floorSecond(new Date(input.deadlineAt)) : null;
     if (pkg && !input.deadlineAt) {
       deadline = packageDeadline(pkg, null, fz, now);
@@ -860,12 +951,15 @@ export const contractsService = {
     } else if (pkg) {
       deadline = packageDeadline(pkg, deadline, fz, now);
     }
+    // Validade da proposta: agora mais as horas do painel, puxada para um horário de dia no
+    // fuso do freelancer, e nunca depois do prazo de entrega.
     let expiresAt = humanize(new Date(now.getTime() + expiryHours * H), fz);
     if (deadline) {
       const lastBefore = lastHumanAtOrBefore(deadline, fz);
       if (lastBefore.getTime() < expiresAt.getTime()) expiresAt = lastBefore;
     }
     expiresAt = floorSecond(expiresAt);
+    // Sobrou menos de 1 hora para o freelancer responder: 400 deadline_too_soon.
     if (deadline && expiresAt.getTime() - now.getTime() < MIN_PROPOSAL_WINDOW_MS) {
       throw new HttpError(
         400,
@@ -899,7 +993,9 @@ export const contractsService = {
       milestones = specs;
     }
 
+    // Garante que o cliente tem carteira antes de abrir a transação (a criação fica fora dela).
     if (!isCredits) await walletService.ensure(clientId);
+    // O repository grava contrato, histórico, reserva, marcos e oferta 1 numa transação só.
     const id = await contractsRepository.create({
       ulid: ulid(),
       clientId,
@@ -915,12 +1011,14 @@ export const contractsService = {
       deadlineAt: deadline ? deadline.toISOString() : null,
       proposalExpiresAt: expiresAt,
       createdAt: now,
+      // hold: de quem e quanto reservar; em créditos não há reserva na proposta, só no aceite.
       hold: isCredits ? null : { userId: clientId, amount: input.price },
       milestones,
       source: 'user',
       // RN-023 com RF-086: as revisões do pacote, por entrega ou por marco, e a cópia dele.
       ...(pkg ? { revisionLimit: pkg.revisions, packageTier: pkg.tier, packageSnapshot: pkg } : {}),
     });
+    // null = faltou saldo para a reserva: a transação voltou atrás e nada foi criado.
     if (id === null) {
       throw new HttpError(
         402,
@@ -929,6 +1027,7 @@ export const contractsService = {
       );
     }
 
+    // Já gravado: relê a contratação e avisa o freelancer, fora da transação.
     const contract = await load(id);
     send(
       input.freelancerId,
@@ -946,6 +1045,8 @@ export const contractsService = {
 
   /** RF-040: a página pedida e o total de quem pede, os dois com o mesmo filtro de status. */
   async listMine(uid: number, input: ListContractsInput): Promise<ContractList> {
+    // Filtro por usuário (P9): o uid vem do token, e o repository só traz as contratações em
+    // que ele é o cliente ou o freelancer.
     const [rows, total] = await Promise.all([
       contractsRepository.listForUser(
         uid,
@@ -964,8 +1065,10 @@ export const contractsService = {
     };
   },
 
+  /** O detalhe: histórico, entregas, marcos, ofertas, avaliação e a conta do cancelamento. */
   async getById(id: number, uid: number): Promise<ContractWithHistory> {
     const row = await loadOr404(id);
+    // Só as partes veem: quem não é cliente nem freelancer recebe 403 (P9).
     assertParty(row, uid);
     const ctx = await viewCtx();
     const history = await contractsRepository.listHistory(id);
@@ -1048,7 +1151,11 @@ export const contractsService = {
     };
   },
 
+  // Contraproposta (RN-030): quem está na vez muda valor e/ou datas da proposta em `pending`.
+  // Ajusta a reserva do cliente, avisa a outra parte e devolve o detalhe da contratação.
+  // Chamada pela rota de contraproposta do contracts.controller.
   async counter(id: number, uid: number, input: CounterOfferInput): Promise<ContractWithHistory> {
+    // 1. Confere parte, status pending, que não é troca, o número da oferta e de quem é a vez.
     const row = await loadOr404(id);
     assertParty(row, uid);
     assertStatus(row, ['pending']);
@@ -1067,6 +1174,7 @@ export const contractsService = {
     const now = floorSecond(clock.now());
     // A contraproposta pode trocar uma data de entrega vencida; a validade da resposta continua obrigatória.
     assertOfferOpen(row, now, null);
+    // 2. Mesmo formato: prazo ou sem prazo, e os mesmos marcos na mesma ordem.
     const milestones = await milestonesRepository.listForContract(id);
     if (!sameShape(row, milestones.length ? milestones.map((m) => m.id) : null, input))
       throw new HttpError(
@@ -1074,6 +1182,7 @@ export const contractsService = {
         'Preserve o tipo de entrega, a presença de prazo e os mesmos marcos na mesma ordem.',
         'offer_shape',
       );
+    // 3. Datas: dias futuros às 23:59 no fuso do freelancer, marcos em ordem e até o prazo final.
     const fz = freelancerZoneOf(row);
     const deadline = input.deadlineAt ? floorSecond(new Date(input.deadlineAt)) : null;
     const proposedMilestones = input.milestones?.map((m, i) => ({
@@ -1105,6 +1214,7 @@ export const contractsService = {
         if (d) previous = d.getTime();
       }
     }
+    // 4. Calcula taxa e líquido com o percentual gravado na proposta (erro de conta vira 422).
     const pct = negotiationPct(row);
     let terms;
     try {
@@ -1121,6 +1231,7 @@ export const contractsService = {
         'invalid_offer',
       );
     }
+    // 5. Compara com a oferta atual: vencida dá 409; termos iguais dão 422 offer_unchanged.
     const previousOffer = (await offersRepository.list(id)).find((o) => o.seq === seq);
     if (previousOffer?.respond_by && new Date(previousOffer.respond_by).getTime() <= now.getTime())
       throw new HttpError(
@@ -1157,6 +1268,7 @@ export const contractsService = {
         'Altere o valor ou uma data para enviar uma contraproposta.',
         'offer_unchanged',
       );
+    // 6. Prazo de resposta da outra parte: horas do painel (padrão 48), no fuso de quem responde.
     const recipient = by === 'client' ? row.freelancer_id : row.client_id;
     const zone = by === 'client' ? fz : clientZoneOf(row);
     const hours = await settingsFacade.getNumber('counter_offer_response_hours', 48);
@@ -1167,6 +1279,7 @@ export const contractsService = {
         'O prazo está perto demais: reserve ao menos uma hora para a resposta.',
         'deadline_too_soon',
       );
+    // 7. Grava a nova oferta e ajusta a reserva numa transação: sem saldo, 402; se mudou, 409.
     if (by === 'client' && row.payment_mode === 'cash') await walletService.ensure(row.client_id);
     const result = await offersRepository.counter({
       expected: row,
@@ -1205,6 +1318,7 @@ export const contractsService = {
         'offer_changed',
       );
     }
+    // 8. Avisa a outra parte e devolve o detalhe atualizado.
     send(
       recipient,
       counterOfferNotice({
@@ -1225,6 +1339,12 @@ export const contractsService = {
     return this.getById(id, uid);
   },
 
+  /**
+   * O freelancer aceita a proposta (RF-032): `pending` vira `accepted` e o escrow se forma.
+   * Em dinheiro: o retido do cliente perde o preço e o retido do freelancer ganha o líquido; a
+   * diferença é a taxa. Em créditos: os créditos saem do disponível do cliente agora.
+   * Proposta vencida, prazo passado ou oferta trocada no meio: 409, e nada se move.
+   */
   async accept(id: number, uid: number, requestedSeq?: number): Promise<Contract> {
     const row = await loadOr404(id);
     assertFreelancer(row, uid); // RF-032
@@ -1248,6 +1368,7 @@ export const contractsService = {
       );
     }
     // A hora avisada é a cumprida: o aceite não passa depois da validade nem do prazo.
+    // A guarda vai no WHERE da troca de status: a validade é conferida de novo ao gravar.
     const guard = {
       sql: `AND (c.proposal_expires_at IS NULL OR c.proposal_expires_at > :now)
             AND (c.deadline_at IS NULL OR c.deadline_at > :now)
@@ -1347,6 +1468,8 @@ export const contractsService = {
       guard,
       offerResolution,
       milestonesTo: { from: ['pending'], to: 'funded' }, // marcos financiados no aceite
+      // Os dois efeitos, na mesma transação. Ex.: R$ 100 com 15% tiram 100 do retido do
+      // cliente e põem 85 no retido do freelancer; os 15 que sobram são a taxa.
       walletEffects: [
         {
           userId: row.client_id,
@@ -1384,7 +1507,11 @@ export const contractsService = {
     return load(id);
   },
 
+  // O cliente aceita a contraproposta do freelancer: `pending` vira `accepted` com os termos dela.
+  // Ajusta a reserva ao novo valor e forma o escrow (R$ ou créditos) na mesma transação.
+  // Devolve o detalhe da contratação; avisa o freelancer.
   async acceptCounter(id: number, uid: number, requestedSeq: number): Promise<ContractWithHistory> {
+    // 1. Confere cliente, status, a vez dele e que a oferta atual é do freelancer e está aberta.
     const row = await loadOr404(id);
     assertClient(row, uid);
     assertStatus(row, ['pending']);
@@ -1406,6 +1533,7 @@ export const contractsService = {
         'Esta oferta expirou: o prazo para responder acabou.',
         'proposal_expired',
       );
+    // 2. O freelancer ainda pode ser contratado (existe, ativo, não é admin).
     const freelancer = await authFacade.findById(row.freelancer_id);
     if (
       !freelancer ||
@@ -1419,6 +1547,7 @@ export const contractsService = {
         'Este freelancer não está disponível para aceitar a contratação.',
         'freelancer_unavailable',
       );
+    // 3. Refaz a conta da oferta; taxa ou líquido diferentes do gravado dão 409.
     const pct = negotiationPct(row);
     const mode = row.payment_mode === 'credits' ? 'credits' : 'cash';
     const terms = offerTerms({
@@ -1433,6 +1562,7 @@ export const contractsService = {
         'Os termos financeiros desta oferta precisam ser conferidos.',
         'offer_fee_invalid',
       );
+    // 4. Troca o status e move o dinheiro numa transação só, com guarda de oferta e validade.
     await walletService.ensure(row.client_id);
     await walletService.ensure(row.freelancer_id);
     const guard = offerGuard(row);
@@ -1509,6 +1639,7 @@ export const contractsService = {
             ],
           }),
     });
+    // 5. Não gravou: relê para dar o erro certo (oferta mudou, expirou, freelancer fora, saldo).
     if (!ok) {
       const fresh = await loadOr404(id);
       if (
@@ -1569,11 +1700,15 @@ export const contractsService = {
     return this.getById(id, uid);
   },
 
+  /** O freelancer recusa: `rejected`, e a reserva volta inteira ao cliente. */
   async reject(id: number, uid: number, requestedSeq?: number): Promise<Contract> {
+    // 1. Só o freelancer, em pending, respondendo à oferta atual.
     const row = await loadOr404(id);
     assertFreelancer(row, uid);
     assertStatus(row, ['pending']);
     const seq = assertOfferSeq(row, requestedSeq);
+    // 2. Numa transação: status rejected, oferta fechada (se não for troca), reserva devolvida e
+    // marcos cancelados.
     await applyTransition({
       id,
       changedBy: uid,
@@ -1588,6 +1723,7 @@ export const contractsService = {
       walletEffects: releaseHoldEffects(row), // o valor reservado volta ao cliente
       milestonesTo: MILESTONES_CANCEL,
     });
+    // 3. Avisa o cliente e conta a resposta para a gamificação.
     send(
       row.client_id,
       offerRejectedNotice({
@@ -1619,6 +1755,7 @@ export const contractsService = {
     const now = clock.now();
     const cz = clientZoneOf(row);
     const days = await settingsFacade.getNumber('tacit_approval_days', DEFAULT_TACIT_APPROVAL_DAYS);
+    // Hora da aprovação tácita (RN-024): agora mais os dias do painel, de dia no fuso do cliente.
     const approvalDueAt = floorSecond(humanize(new Date(now.getTime() + days * DAY), cz));
     // Os arquivos vão para o disco antes da transação e saem se a entrega não for gravada.
     const attachments = await prepareDeliveryFiles(row, uid, uploads);
@@ -1639,6 +1776,7 @@ export const contractsService = {
       await discardDeliveryFiles(attachments);
       throw err;
     }
+    // false: o status mudou no meio (outra requisição); apaga os arquivos e responde 409.
     if (!ok) {
       await discardDeliveryFiles(attachments);
       throw new HttpError(409, 'A contratação mudou de estado; recarregue', 'conflict');
@@ -1661,6 +1799,11 @@ export const contractsService = {
     return toContract(delivered, await viewCtx());
   },
 
+  /**
+   * O cliente aprova a entrega (RN-033): só ele, só em `delivered`. completeDelivered muda para
+   * `completed` e libera o escrow na mesma transação: o líquido sai do retido do freelancer e
+   * entra no disponível, de onde ele pode sacar. Duas aprovações juntas: só uma passa.
+   */
   async approve(id: number, uid: number): Promise<Contract> {
     const row = await loadOr404(id);
     assertClient(row, uid); // RF-036/037: só o cliente aprova
@@ -1678,6 +1821,7 @@ export const contractsService = {
   async approveTacitly(id: number, now: Date = clock.now()): Promise<Contract> {
     const row = await loadOr404(id);
     assertStatus(row, ['delivered']);
+    // 1. Conclui e libera o escrow, só se a hora da aprovação tácita já chegou (guarda no WHERE).
     const due = row.approval_due_at ? new Date(row.approval_due_at) : now;
     await completeDelivered(
       row,
@@ -1689,6 +1833,7 @@ export const contractsService = {
         guard: { sql: 'AND c.approval_due_at IS NOT NULL AND c.approval_due_at <= :now' },
       },
     );
+    // 2. Avisa cliente e freelancer, cada um com as datas no seu fuso.
     const cz = clientZoneOf(row);
     const n = tacitApprovedNotices({
       contractId: id,
@@ -1710,6 +1855,8 @@ export const contractsService = {
     return load(id);
   },
 
+  // O cliente pede revisão da entrega única: `delivered` vira `revision_requested` e conta uma
+  // revisão usada. Sem revisão sobrando, 409 revision_limit. Avisa o freelancer.
   async requestRevision(id: number, uid: number, note: string | null): Promise<Contract> {
     const row = await loadOr404(id);
     assertClient(row, uid);
@@ -1750,6 +1897,8 @@ export const contractsService = {
     return load(id);
   },
 
+  // O freelancer libera mais uma revisão sem custo quando o cliente já usou todas (status
+  // `delivered`). O repository aumenta o limite; o cliente recebe aviso.
   async grantRevision(id: number, uid: number): Promise<Contract> {
     const row = await loadOr404(id);
     assertFreelancer(row, uid);
@@ -1794,6 +1943,7 @@ export const contractsService = {
     const pendingSeq = row.status === 'pending' ? assertOfferSeq(row, body.seq) : null;
     const now = clock.now();
     const { terms, price, net, credits } = await quote(row, by, now);
+    // quote usa a conta de cancel-policy.ts: diz se pode cancelar agora e quanto vai para cada um.
     if (!terms.allowed || !terms.stage) {
       throw new HttpError(
         409,
@@ -1801,6 +1951,7 @@ export const contractsService = {
         terms.code ?? 'invalid_transition',
       );
     }
+    // O valor que a pessoa viu na tela tem que ser o de agora (folga de meio centavo).
     if (
       body.expectedRefund !== undefined &&
       Math.abs(body.expectedRefund - terms.refundClient) > 0.005
@@ -1822,6 +1973,7 @@ export const contractsService = {
         'cancel_quote_changed',
       );
     }
+    // Os movimentos de carteira do cancelamento, pela etapa e pela unidade (R$ ou créditos).
     let refundEffect: Pick<
       Parameters<typeof contractsRepository.transition>[0],
       'walletEffects' | 'creditsEffects'
@@ -1843,6 +1995,8 @@ export const contractsService = {
       };
     } else if (terms.unit === 'BRL') {
       // Cash após o aceite: o escrow é liquidado na proporção da etapa (RN-025).
+      // O freelancer perde todo o líquido retido e recebe no disponível só a parte dele; o
+      // cliente recebe o reembolso no disponível. O que sobra é a parte proporcional da taxa.
       const walletEffects: WalletEffect[] = [
         {
           userId: row.freelancer_id,
@@ -1861,6 +2015,8 @@ export const contractsService = {
       }
       refundEffect = { walletEffects };
     }
+    // A guarda repete o que a leitura viu: prazo, aviso, extensão e, por marcos, o escrow.
+    // Se algo mudou entre a tela e o clique, a troca de status não acontece e volta 409.
     const guard: string[] = [
       'AND c.deadline_at <=> :gDeadline',
       'AND c.overdue_notified_at <=> :gNotice',
@@ -1876,6 +2032,7 @@ export const contractsService = {
              = :gEscrowCents`,
       );
     }
+    // Status, histórico, marcos, oferta e dinheiro numa transação só (ADR 2).
     await applyTransition({
       id,
       changedBy: uid,
@@ -1918,6 +2075,7 @@ export const contractsService = {
           : undefined,
       ...refundEffect,
     });
+    // Depois do commit: a desistência (RN-026) e a troca; se falharem, só registram aviso.
     let dropoutAgreementUntil: string | undefined;
     if (terms.dropout) {
       try {
@@ -1978,6 +2136,7 @@ export const contractsService = {
    * trabalho nunca entregue. O cliente tem até `respond_by` para responder; sem resposta, expira.
    */
   async requestExtension(id: number, uid: number, input: ExtensionInput): Promise<Contract> {
+    // 1. Só o freelancer, com trabalho por entregar, prazo definido e pedido ainda disponível.
     const row = await loadOr404(id);
     assertFreelancer(row, uid);
     const now = clock.now();
@@ -2027,6 +2186,7 @@ export const contractsService = {
         'grace_over',
       );
     }
+    // 2. A nova data precisa ser depois do prazo atual e no futuro.
     const proposed = floorSecond(new Date(input.deadlineAt));
     if (
       proposed.getTime() <= new Date(row.deadline_at).getTime() ||
@@ -2038,6 +2198,7 @@ export const contractsService = {
         'invalid_deadline',
       );
     }
+    // 3. Até quando o cliente responde (extension_response_hours, no fuso dele); curto demais, 400.
     const cz = clientZoneOf(row);
     const dz = dayZoneOf(row, row.deadline_at);
     const hours = await settingsService.number('extension_response_hours');
@@ -2049,6 +2210,7 @@ export const contractsService = {
         'extension_too_close',
       );
     }
+    // 4. Grava o pedido (pending) e avisa o cliente com a data pedida e o motivo.
     const ok = await contractsRepository.requestExtension({
       id,
       deadlineAt: proposed,
@@ -2084,6 +2246,7 @@ export const contractsService = {
     accept: boolean,
     seq: number | null = null,
   ): Promise<Contract> {
+    // 1. Só o cliente, com pedido pendente, o mesmo seq que ele viu e ainda dentro do prazo.
     const row = await loadOr404(id);
     assertClient(row, uid);
     const now = clock.now();
@@ -2117,6 +2280,7 @@ export const contractsService = {
       );
     }
     const fz = freelancerZoneOf(row);
+    // 2. Aceite: a data pedida não pode ter passado; o prazo muda e o freelancer é avisado.
     if (accept) {
       if (new Date(row.extension_deadline_at).getTime() <= now.getTime()) {
         throw new HttpError(
@@ -2153,6 +2317,7 @@ export const contractsService = {
       );
       return load(id);
     }
+    // 3. Recusa: grava `declined` com a carência recalculada e avisa o freelancer.
     const graceHours = await settingsFacade.getNumber(
       'deadline_grace_hours',
       DEFAULT_DEADLINE_GRACE_HOURS,
@@ -2183,6 +2348,7 @@ export const contractsService = {
    * linha com a recusa: exatamente uma passa.
    */
   async expireExtension(row: ContractRow, graceHours: number, now: Date): Promise<boolean> {
+    // 1. Grava o pedido como expired, com a carência recalculada; se outra ação ganhou, false.
     const fz = freelancerZoneOf(row);
     const ok = await contractsRepository.settleExtension({
       id: row.id,
@@ -2199,6 +2365,7 @@ export const contractsService = {
       }),
     });
     if (!ok) return false;
+    // 2. Avisa o freelancer (onde o prazo ficou) e o cliente (que o pedido expirou).
     const fresh = await loadOr404(row.id);
     const respondBy = new Date(row.extension_respond_by!);
     send(
@@ -2233,6 +2400,7 @@ export const contractsService = {
   async expireProposal(id: number, now: Date = clock.now()): Promise<Contract> {
     const row = await loadOr404(id);
     assertStatus(row, ['pending']);
+    // 1. Cancela só se a validade já passou e a oferta é a mesma; a reserva volta ao cliente.
     const expiresAt = row.proposal_expires_at ? new Date(row.proposal_expires_at) : now;
     const seq = Number(row.offer_seq ?? 1);
     await applyTransition({
@@ -2254,6 +2422,7 @@ export const contractsService = {
       walletEffects: releaseHoldEffects(row),
       milestonesTo: MILESTONES_CANCEL,
     });
+    // 2. Avisa as duas partes, cada uma com a hora no seu fuso.
     const n = offerExpiredNotices({
       seq,
       contractId: id,
@@ -2294,6 +2463,7 @@ export const contractsService = {
     if (!ok) return false;
     const work = await workOf(row);
     const cz = clientZoneOf(row);
+    // Monta os dados do aviso de atraso com datas no fuso pedido (um para cada parte).
     const facts = (zone: typeof fz): OverdueFacts => ({
       contractId: row.id,
       title: row.title,
@@ -2317,9 +2487,11 @@ export const contractsService = {
    * plataforma abre a disputa (congela o escrow). A gravação repete a leitura: uma entrega, um
    * pedido ou uma extensão aceita no meio impedem a disputa.
    */
+  // Com a disputa aberta o escrow fica parado: o dinheiro só sai quando o admin decidir (RN-038).
   async openOverdueDispute(row: ContractRow, now: Date = clock.now()): Promise<number | null> {
     const work = await workOf(row);
     const graceEndsAt = new Date(row.grace_ends_at!);
+    // Quem grava é o módulo de disputas, em nome do cliente, repetindo a guarda da RN-029.
     const disputeId = await disputesFacade.create(
       {
         ulid: ulid(),
@@ -2336,6 +2508,7 @@ export const contractsService = {
       },
       { guard: OVERDUE_DISPUTE_GUARD, now, source: 'system' },
     );
+    // null: houve entrega, pedido ou extensão aceita no meio, e nenhuma disputa foi aberta.
     if (disputeId === null) return null;
     for (const [userId, zone] of [
       [row.client_id, clientZoneOf(row)],
@@ -2456,6 +2629,7 @@ export const contractsService = {
     const row = await loadOr404(id);
     assertClient(row, uid);
     assertStatus(row, ['accepted', 'in_progress']);
+    // Libera só o líquido deste marco, na transação dele; o último marco conclui o contrato.
     const r = await milestonesRepository.approve({
       contractId: id,
       milestoneId,
@@ -2489,12 +2663,14 @@ export const contractsService = {
     due: DueMilestoneRow[],
     now: Date = clock.now(),
   ): Promise<{ approved: number[]; failed: number[] }> {
+    // 1. Só com a contratação correndo (accepted ou in_progress).
     const result = { approved: [] as number[], failed: [] as number[] };
     const row = await loadOr404(contractId);
     if (row.status !== 'accepted' && row.status !== 'in_progress') return result;
     const mode = row.payment_mode === 'credits' ? 'credits' : 'cash';
     const won: (ApprovedMilestone & { due: Date })[] = [];
     let completed = false;
+    // 2. Aprova marco a marco, cada um na própria transação; erro vai para failed.
     for (const m of due) {
       try {
         const dueAt = new Date(m.approval_due_at);
@@ -2518,6 +2694,7 @@ export const contractsService = {
         logger.warn({ err, milestoneId: m.id }, 'aprovação tácita do marco falhou');
       }
     }
+    // 3. Se algum passou: conclusão (uma vez) e um aviso a cada parte com os aprovados.
     if (won.length === 0) return result;
     if (completed) await afterCompleted(row);
     const cz = clientZoneOf(row);
@@ -2538,12 +2715,15 @@ export const contractsService = {
     return result;
   },
 
+  // O cliente pede revisão de um marco entregue (`delivered`): gasta uma revisão do marco e
+  // avisa o freelancer. Sem revisão sobrando, 409 revision_limit. Devolve o detalhe.
   async requestMilestoneRevision(
     id: number,
     milestoneId: number,
     uid: number,
     note: string | null,
   ): Promise<ContractWithHistory> {
+    // Só o cliente, com a contratação correndo e o marco entregue com revisão sobrando.
     const row = await loadOr404(id);
     assertClient(row, uid);
     assertStatus(row, ['accepted', 'in_progress']);
@@ -2552,6 +2732,7 @@ export const contractsService = {
     if (m.status !== 'delivered')
       throw new HttpError(409, 'Este marco não está aguardando aprovação', 'invalid_transition');
     assertRevisionsAvailable(m, true);
+    // Grava a revisão com a contagem que lemos; se não gravar, relê para dar o 409 certo.
     const ok = await milestonesRepository.requestRevision({
       contractId: id,
       milestoneId,
@@ -2580,11 +2761,14 @@ export const contractsService = {
     return this.getById(id, uid);
   },
 
+  // O freelancer libera mais uma revisão sem custo num marco entregue cujo limite já foi usado.
+  // Se não gravar, relê para responder o 409 certo. Avisa o cliente e devolve o detalhe.
   async grantMilestoneRevision(
     id: number,
     milestoneId: number,
     uid: number,
   ): Promise<ContractWithHistory> {
+    // Só o freelancer, com a contratação correndo e o marco entregue com o limite todo usado.
     const row = await loadOr404(id);
     assertFreelancer(row, uid);
     assertStatus(row, ['accepted', 'in_progress']);
@@ -2593,6 +2777,7 @@ export const contractsService = {
     if (m.status !== 'delivered')
       throw new HttpError(409, 'Este marco não está aguardando aprovação', 'invalid_transition');
     assertRevisionGrant(m);
+    // Aumenta o limite em 1; se não gravar, relê contratação e marco para dar o 409 certo.
     const ok = await milestonesRepository.grantRevision({
       contractId: id,
       milestoneId,

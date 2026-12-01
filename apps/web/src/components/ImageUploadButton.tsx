@@ -33,6 +33,8 @@ export function ImageUploadButton({
   const [cropping, setCropping] = useState<File | null>(null);
   const toast = useToast();
 
+  // Sobe a imagem pronta: barra conta só leitura e arquivo acima do limite (5 MB), chama
+  // api.uploadMedia (POST /api/media) e entrega a URL devolvida ao onUploaded. Erro vira aviso.
   async function send(image: Blob, name: string): Promise<void> {
     if (readOnlyRef.current) return;
     if (image.size > MEDIA_MAX_MB * 1024 * 1024) {
@@ -50,6 +52,8 @@ export function ImageUploadButton({
     }
   }
 
+  // O usuário escolheu um arquivo: confere se é imagem. Foto de perfil abre o recorte (se o
+  // navegador suportar); o resto é reduzido com prepareImage e enviado direto pelo send.
   async function pick(file: File | undefined): Promise<void> {
     if (!file || readOnlyRef.current) return;
     if (!file.type.startsWith('image/')) {

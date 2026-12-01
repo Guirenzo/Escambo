@@ -25,6 +25,7 @@ export const TIMEZONE_LABEL: Record<BrazilTimezone, string> = {
   'America/Rio_Branco': 'Rio Branco',
 };
 
+// Diz se o valor é um dos fusos de BRAZIL_TIMEZONES (e avisa o TypeScript do tipo).
 export const isBrazilTimezone = (value: unknown): value is BrazilTimezone =>
   typeof value === 'string' && (BRAZIL_TIMEZONES as readonly string[]).includes(value);
 
@@ -33,6 +34,7 @@ export const timezoneOf = (value: string | null | undefined): BrazilTimezone =>
   isBrazilTimezone(value) ? value : DEFAULT_TIMEZONE;
 
 const partsFormatters = new Map<string, Intl.DateTimeFormat>();
+// O formatador do fuso (ano, mês, dia, hora 0-23, minuto, segundo), criado uma vez e guardado.
 function partsFormatter(zone: BrazilTimezone): Intl.DateTimeFormat {
   let f = partsFormatters.get(zone);
   if (!f) {
@@ -98,6 +100,7 @@ export function startOfTodayIn(zone: BrazilTimezone, at: Date): Date {
 /** Data no fuso, como aparece nos avisos: "29/09/2026" (ADR 46 e 56). */
 export function formatDate(at: Date, zone: BrazilTimezone): string {
   const p = localParts(zone, at);
+  // Número com dois dígitos: 2 vira "02".
   const two = (n: number): string => String(n).padStart(2, '0');
   return `${two(p.day)}/${two(p.month)}/${p.year}`;
 }
@@ -105,6 +108,7 @@ export function formatDate(at: Date, zone: BrazilTimezone): string {
 /** Data e hora no fuso, como aparecem nos avisos: "29/09/2026 às 12:00". */
 export function formatDateTime(at: Date, zone: BrazilTimezone): string {
   const p = localParts(zone, at);
+  // Número com dois dígitos: 2 vira "02".
   const two = (n: number): string => String(n).padStart(2, '0');
   return `${two(p.day)}/${two(p.month)}/${p.year} às ${two(p.hour)}:${two(p.minute)}`;
 }
@@ -117,6 +121,7 @@ const WEEKDAY = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as const;
  */
 export function formatDue(at: Date, zone: BrazilTimezone): string {
   const p = localParts(zone, at);
+  // Número com dois dígitos: 2 vira "02".
   const two = (n: number): string => String(n).padStart(2, '0');
   return `${WEEKDAY[p.weekday]}, ${two(p.day)}/${two(p.month)} às ${two(p.hour)}:${two(p.minute)}`;
 }
@@ -136,6 +141,7 @@ export function localInstant(
   return new Date(naive - offsetMinutes(zone, new Date(guess)) * 60_000);
 }
 
+// Número com dois dígitos: 2 vira "02".
 const two = (n: number): string => String(n).padStart(2, '0');
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 

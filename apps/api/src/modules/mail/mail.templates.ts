@@ -31,9 +31,12 @@ export interface TemplateVars {
   paragraphs?: string[];
 }
 
+// Escapa &, <, > e aspas para o texto entrar no HTML sem virar tag (evita injeção de HTML).
 const esc = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+// Monta o HTML do e-mail: cabeçalho com a marca, o título, os parágrafos e, se houver, o botão
+// com o link também escrito por extenso. Todo texto passa pelo esc.
 function layout(
   title: string,
   paragraphs: string[],
@@ -57,11 +60,14 @@ function layout(
   </div></body></html>`;
 }
 
+// Versão em texto puro do e-mail: título, parágrafos, o link (se houver) e o rodapé, em linhas.
 const textOf = (title: string, paragraphs: string[], link?: string): string =>
   [title, '', ...paragraphs, ...(link ? ['', link] : []), '', `Escambo · ${env.APP_URL}`].join(
     '\n',
   );
 
+// Recebe o nome do modelo e as variáveis e devolve assunto, texto e HTML prontos. Cada case é
+// um modelo; chamada pelo mailService.deliver antes de gravar e enviar.
 export function renderEmail(template: MailTemplate, vars: TemplateVars): RenderedMail {
   switch (template) {
     case 'verify_email': {

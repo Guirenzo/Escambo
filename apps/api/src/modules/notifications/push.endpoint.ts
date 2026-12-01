@@ -14,6 +14,7 @@ export const PUSH_HOSTS = [
   'web.push.apple.com',
 ] as const;
 
+// O host é um IP escrito direto (IPv4 como 10.0.0.1, ou IPv6, que na URL vem entre colchetes)?
 const isIpLiteral = (host: string): boolean =>
   /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.startsWith('[');
 

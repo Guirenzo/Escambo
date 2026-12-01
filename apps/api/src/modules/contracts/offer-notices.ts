@@ -48,9 +48,12 @@ export interface CounterOfferHistoryFacts extends OfferHistoryTermsFacts {
 }
 export type OfferAcceptedHistoryFacts = OfferHistoryTermsFacts;
 
+// Valor em texto: "R$ 100,00" em dinheiro ou "100 créditos" em créditos.
 const value = (price: number, mode: 'cash' | 'credits'): string =>
   mode === 'cash' ? brl(price) : `${price} créditos`;
+// Trecho ", entrega <data>" para os textos; sem prazo, texto vazio.
 const deadline = (at: string | null): string => (at ? `, entrega ${at}` : '');
+// Monta o DeadlineNotice (tipo, título, corpo) com o id da contratação em data.
 const notice = (
   f: BaseFacts,
   type: string,
@@ -147,6 +150,7 @@ export function offerRejectedNotice(f: OfferRejectedNoticeFacts): DeadlineNotice
   );
 }
 
+// Aviso ao freelancer: o cliente encerrou a negociação antes do aceite (depois da oferta 1).
 export function negotiationCancelledNotice(f: BaseFacts): DeadlineNotice {
   return notice(
     f,

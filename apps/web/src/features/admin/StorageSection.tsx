@@ -23,6 +23,8 @@ export function StorageSection() {
   const purge = usePurgeAttachments();
   const toast = useToast();
 
+  // Botão "Rodar expurgo agora": POST /api/admin/storage/purge (usePurgeAttachments) e mostra
+  // quantos anexos e órfãos saíram e quantos falharam.
   async function runNow(): Promise<void> {
     try {
       const r = await purge.mutateAsync();

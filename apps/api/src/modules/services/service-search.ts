@@ -65,8 +65,11 @@ export function trimEdges(word: string): string {
 /** Tem algo além de letra e número: o símbolo precisa valer como texto. */
 const SYMBOL = /[^\p{L}\p{M}\p{N}]/u;
 
+// Tamanho em caracteres de verdade (acento e emoji contam um), e não em unidades UTF-16.
 const charLength = (text: string): number => [...text].length;
+// A palavra está na lista de palavras vazias.
 const isStopword = (word: string): boolean => STOPWORDS.has(word);
+// O índice FULLTEXT guarda essa parte: tamanho entre FT_MIN_TOKEN e FT_MAX_TOKEN e não é vazia.
 const indexable = (token: string): boolean =>
   charLength(token) >= FT_MIN_TOKEN && charLength(token) <= FT_MAX_TOKEN && !isStopword(token);
 

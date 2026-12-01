@@ -9,10 +9,12 @@ import { sessionRepository } from './session.repository';
  * authService usa) podem chamá-la sem criar ciclo. A regra está em apps/api/eslint.boundaries.mjs.
  */
 export const authFacade = {
+  // A conta pelo id interno (contratos, LGPD, notificações e push usam). undefined se não existe.
   findById(id: number): Promise<UserRow | undefined> {
     return authRepository.findById(id);
   },
 
+  // A conta pelo ulid, o id público que vai na URL (o admin usa para suspender, banir, reativar).
   findByUlid(ulid: string): Promise<UserRow | undefined> {
     return authRepository.findByUlid(ulid);
   },

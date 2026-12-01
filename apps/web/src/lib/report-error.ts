@@ -27,6 +27,8 @@ function ignorable(error: unknown): boolean {
   return /ResizeObserver loop|Failed to fetch|NetworkError|Load failed/i.test(message);
 }
 
+// Manda o erro para POST /api/client-errors (tipo, mensagem, pilha e caminho da página).
+// Pula o ignorável, o repetido e o que passa de 5; nunca lança nem espera a resposta.
 export function reportClientError(
   kind: ClientErrorKind,
   error: unknown,
@@ -65,10 +67,12 @@ export function reportClientError(
  * Devolve a função que para de ouvir.
  */
 export function installErrorReporting(): () => void {
+  // Erro de script: só relata o que veio de arquivo do próprio site.
   const onError = (event: ErrorEvent): void => {
     if (!event.filename || !event.filename.startsWith(window.location.origin)) return;
     reportClientError('error', event.error ?? new Error(event.message));
   };
+  // Promessa rejeitada sem catch: relata o motivo.
   const onRejection = (event: PromiseRejectionEvent): void => {
     reportClientError('rejection', event.reason);
   };

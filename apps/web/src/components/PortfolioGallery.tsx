@@ -55,6 +55,7 @@ interface Frame {
   center: Point;
 }
 
+// Distância em px entre dois pontos (dois dedos na pinça, ou dois toques seguidos).
 const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 
 /**
@@ -174,11 +175,14 @@ export function PortfolioGallery({
     };
   }
 
+  // Converte a posição na tela para a posição relativa ao centro da imagem (0,0 = meio).
   const local = (f: Frame, clientX: number, clientY: number): Point => ({
     x: clientX - f.center.x,
     y: clientY - f.center.y,
   });
 
+  // Grava o novo zoom do trabalho aberto. Ampliada, recalcula o `sizes` para vir a imagem maior;
+  // `smooth` liga a transição do CSS (botões e teclado), desligada nos gestos.
   function applyZoom(next: Zoom, f: Frame, smooth: boolean): void {
     const id = current!.id;
     setView({
@@ -189,30 +193,38 @@ export function PortfolioGallery({
     });
   }
 
+  // Vai para a escala pedida mantendo parado o `point` (por padrão, o centro da imagem).
   function zoomTo(scale: number, point: Point = ORIGIN): void {
     const f = frame();
     if (f) applyZoom(zoomAt(zoom, scale, point, f.content, f.box), f, true);
   }
 
+  // Volta a imagem ao tamanho inteiro (botão do percentual e tecla 0).
   function resetZoom(): void {
     setView({ id: current!.id, zoom: NO_ZOOM, sizes: '', smooth: true });
   }
 
+  // Duplo toque ou duplo clique: se já está ampliada, volta ao inteiro; senão amplia 2,5x no ponto.
   function toggleZoom(point: Point): void {
     if (isZoomed(zoomRef.current)) resetZoom();
     else zoomTo(ZOOM_DOUBLE, point);
   }
 
+  // Desloca a imagem ampliada dx, dy px (usado pelas setas do teclado).
   function pan(dx: number, dy: number): void {
     const f = frame();
     if (f) applyZoom(panZoom(zoom, dx, dy, f.content, f.box), f, true);
   }
 
+  // Anda `step` trabalhos (1 = próximo, -1 = anterior), em círculo, e avisa o pai pelo onShow.
   function go(step: number): void {
     if (!many) return;
     onShow(works[wrapIndex(index + step, works.length)]!.id);
   }
 
+  // Teclado no diálogo: Esc fecha; setas trocam de trabalho ou deslocam a imagem ampliada;
+  // + e - dão zoom, 0 volta ao inteiro; Home e End vão ao primeiro e ao último trabalho;
+  // Tab circula o foco só dentro da galeria.
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>): void {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -256,6 +268,8 @@ export function PortfolioGallery({
     }
   }
 
+  // Dedo ou mouse encostou no palco: registra o ponteiro e começa um gesto. Com dois dedos é
+  // pinça (zoom); com um só é arrasto (que depois pode virar deslize, toque ou pan).
   function onPointerDown(e: PointerEvent<HTMLDivElement>): void {
     downOnBackground.current = e.target === e.currentTarget;
     lastPointerType.current = e.pointerType;
@@ -287,6 +301,8 @@ export function PortfolioGallery({
     }
   }
 
+  // Ponteiro andando: na pinça, recalcula o zoom pela distância dos dedos; no arrasto, marca que
+  // andou mais que 10 px e, se a imagem está ampliada, desloca a imagem junto.
   function onPointerMove(e: PointerEvent<HTMLDivElement>): void {
     if (!pointers.current.has(e.pointerId)) return;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -310,6 +326,8 @@ export function PortfolioGallery({
     }
   }
 
+  // Ponteiro soltou: decide o que o gesto foi. Fim de pinça; deslize no toque (troca de trabalho
+  // se a imagem não está ampliada); ou toque parado, que conta para o duplo toque.
   function onPointerUp(e: PointerEvent<HTMLDivElement>): void {
     const end = pointers.current.get(e.pointerId);
     if (!end) return;
@@ -325,6 +343,7 @@ export function PortfolioGallery({
     }
     gesture.current = null;
     if (!g || g.id !== e.pointerId) return;
+    // Andou: se foi toque com a imagem inteira, vira deslize para o próximo ou o anterior.
     if (g.moved) {
       if (!isZoomed(g.zoom) && e.pointerType !== 'mouse') {
         const intent = swipeIntent(e.clientX - g.start.x, e.clientY - g.start.y);
@@ -351,17 +370,20 @@ export function PortfolioGallery({
     }
   }
 
+  // O navegador cancelou o ponteiro (ex.: rolagem do sistema): esquece o dedo e o gesto.
   function onPointerCancel(e: PointerEvent<HTMLDivElement>): void {
     pointers.current.delete(e.pointerId);
     gesture.current = null;
   }
 
+  // Duplo clique do mouse (fora dos botões): amplia ou volta ao inteiro no ponto clicado.
   function onDoubleClick(e: ReactMouseEvent<HTMLDivElement>): void {
     if (lastPointerType.current !== 'mouse' || (e.target as HTMLElement).closest('button')) return;
     const f = frame();
     if (f) toggleZoom(local(f, e.clientX, e.clientY));
   }
 
+  // Roda do mouse: amplia ou reduz mantendo parado o ponto sob o cursor.
   function onWheel(e: ReactWheelEvent<HTMLDivElement>): void {
     if (e.deltaY === 0) return;
     const f = frame();

@@ -36,6 +36,8 @@ export function NearbyServices() {
   const params = geo
     ? { lat: geo.lat, lng: geo.lng, radiusKm: NEARBY_RADIUS_KM, sort: 'distance' as const }
     : {};
+  // Busca os serviços com GET /api/services (api.listServices): com localização, ordenados por
+  // distância até 50 km; sem ela, sem filtro. No máximo 12 (LIMIT).
   // Espera o perfil: quem tem localização nele não vê a lista "sem localização" piscar antes.
   const list = useQuery({
     queryKey: ['services', 'nearby', params],
@@ -43,10 +45,13 @@ export function NearbyServices() {
     enabled: !profiles.isLoading,
   });
   const roots = useCategoryRoots();
+  // Tira da lista os serviços da própria pessoa logada.
   const items = (list.data?.items ?? []).filter((s) => s.ownerId !== user?.id);
 
   const track = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ start: true, end: true });
+  // Mede a rolagem do carrossel: diz se está no começo ou no fim (folga de 4 px), para desligar
+  // o botão "anterior" ou "próximo".
   const measure = useCallback(() => {
     const el = track.current;
     if (!el) return;
@@ -55,18 +60,22 @@ export function NearbyServices() {
       end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4,
     });
   }, []);
+  // Mede de novo quando a lista muda e sempre que a janela muda de tamanho.
   useEffect(() => {
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   }, [measure, items.length]);
 
+  // Botões anterior/próximo: rolam o carrossel 85% da largura visível para o lado pedido.
   function page(direction: 1 | -1): void {
     const el = track.current;
     if (!el) return;
     el.scrollBy({ left: direction * el.clientWidth * 0.85, behavior: scrollBehavior() });
   }
 
+  // "Usar minha localização": pede a posição ao navegador (espera até 8 s). Com ela, a lista é
+  // buscada de novo por distância; sem ela (recusa ou erro), mostra um toast de erro.
   function locate(): void {
     if (!('geolocation' in navigator)) {
       toast.error('Seu navegador não oferece geolocalização');

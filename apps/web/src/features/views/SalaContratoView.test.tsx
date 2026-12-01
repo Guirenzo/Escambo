@@ -830,10 +830,16 @@ describe('SalaContratoView: entregas (RF-035)', () => {
     const latest = within(card('Entregas')).getByTestId('delivery-2');
     const download = within(latest).getByRole('button', { name: /^Baixar final\.pdf / });
     expect(download).toHaveTextContent('200 KB');
+    // O jsdom não navega: o clique na âncora temporária do download é só registrado.
+    const anchorClick = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
     await userEvent.setup().click(download);
     await waitFor(() =>
       expect(api.attachmentBlob).toHaveBeenCalledWith('/api/messaging/attachments/41', 'final.pdf'),
     );
+    await waitFor(() => expect(anchorClick).toHaveBeenCalledOnce());
+    anchorClick.mockRestore();
   });
 
   it('o freelancer registra a entrega pelo formulário da Sala, com mensagem e arquivo', async () => {

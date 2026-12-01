@@ -46,12 +46,14 @@ export function MfaStep({
     inputRef.current?.focus();
   }, [recovery]);
 
+  // Mostra o erro e devolve o foco ao campo; onField marca o próprio campo como inválido.
   function fail(message: string, onField: boolean): void {
     setError(message);
     setInvalid(onField);
     inputRef.current?.focus();
   }
 
+  // Alterna entre o código do app e o código de recuperação, limpando o campo e o erro.
   function toggle(): void {
     setRecovery((r) => !r);
     setCode('');
@@ -59,6 +61,8 @@ export function MfaStep({
     setInvalid(false);
   }
 
+  // Clique em "Confirmar": confere o formato do código no navegador e manda para
+  // POST /api/auth/login/mfa (via loginMfa). Certo, a sessão abre; pedido vencido chama onExpired.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     const value = recovery ? normalizeRecoveryCode(code) : normalizeTotp(code);
@@ -219,6 +223,9 @@ export function LoginForm({
     setFocusPassword(false);
   }, [focusPassword, challenge]);
 
+  // Enviar o formulário. Entrar: POST /api/auth/login; conta com 2FA abre o passo 2 (MfaStep).
+  // Criar conta: POST /api/auth/register (empresa leva razão social, fantasia e CNPJ) e entra.
+  // O erro da API aparece pelo contexto de auth (error).
   async function handleSubmit(e: FormEvent): Promise<void> {
     e.preventDefault();
     setLoading(true);
@@ -249,6 +256,8 @@ export function LoginForm({
     }
   }
 
+  // Troca entre Entrar e Criar conta e troca o endereço junto (/login ou /cadastro), sem empilhar
+  // no histórico.
   function switchMode(next: AuthMode): void {
     setMode(next);
     const path = next === 'login' ? '/login' : '/cadastro';

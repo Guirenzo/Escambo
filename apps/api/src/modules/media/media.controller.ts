@@ -27,6 +27,7 @@ const WEBP: DetectedType = { mime: 'image/webp', ext: 'webp', kind: 'image', nam
  * Devolve a URL pública e as dimensões finais.
  */
 export async function uploadMedia(req: Request, res: Response): Promise<void> {
+  // 1. Quem está bloqueado por reincidência na moderação não envia (403).
   const { uploadsBlockedUntil } = await strikeSummary(req.user!.uid);
   if (uploadsBlockedUntil) {
     const zone = await userZone(req.user!.uid);
@@ -36,6 +37,7 @@ export async function uploadMedia(req: Request, res: Response): Promise<void> {
       'uploads_restricted',
     );
   }
+  // 2. Confere o arquivo e o tipo real pelos primeiros bytes (só imagem).
   if (!req.file) throw new HttpError(422, 'Envie a imagem no campo "file"', 'file_required');
   if (req.file.buffer.length === 0) throw new HttpError(422, 'O arquivo está vazio', 'empty_file');
   const { purpose } = uploadSchema.parse(req.body ?? {});
@@ -43,6 +45,7 @@ export async function uploadMedia(req: Request, res: Response): Promise<void> {
   if (!type || type.kind !== 'image') {
     throw new HttpError(422, 'Envie uma imagem JPG, PNG, GIF ou WebP', 'not_an_image');
   }
+  // 3. Reencoda em WebP, recusa imagem bloqueada pela moderação, grava e responde 201.
   const image = await processUpload(req.file.buffer, purpose);
   if (await mediaBlocklist.matches(await fingerprint(image.data))) {
     throw new HttpError(
@@ -61,8 +64,11 @@ export async function uploadMedia(req: Request, res: Response): Promise<void> {
   });
 }
 
+// O erro 404 'media_not_found' das imagens.
 const notFound = (): HttpError => new HttpError(404, 'Imagem não encontrada', 'media_not_found');
 
+// Envia o arquivo da imagem com o tipo da extensão e cache de um ano (immutable).
+// Arquivo que não existe vira 404; outro erro sobe.
 function sendImage(res: Response, abs: string, ext: string): Promise<void> {
   // Relativo à pasta de mídia (opção root): o dotfiles: 'deny' olha só o caminho dentro dela, e não
   // recusa toda imagem quando o DATA_DIR mora numa pasta começada por ponto.

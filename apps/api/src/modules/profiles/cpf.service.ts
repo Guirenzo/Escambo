@@ -34,6 +34,7 @@ export const CPF_INDEX_CONTEXT = 'cpf';
 /** RN-009: funcionalidades financeiras só para maiores de 18. */
 export const MIN_AGE = 18;
 
+// Erro 503 para servidor sem chave de cifra: sem ela o CPF não pode ser gravado.
 const unavailable = (): HttpError =>
   new HttpError(
     503,
@@ -48,9 +49,12 @@ function maskedOf(row: CpfRow): string | null {
   return opened.ok && /^\d{11}$/.test(opened.value) ? maskCpf(opened.value) : FIELD_UNAVAILABLE;
 }
 
+// Data do banco em texto ISO para a resposta; null continua null.
 const iso = (at: Date | null): string | null => (at ? new Date(at).toISOString() : null);
 
 export const cpfService = {
+  // GET /profiles/me/cpf: se o servidor valida CPF, se o saque vai pedir o CPF (conta que entrega
+  // trabalho) e, só depois de validado, o CPF mascarado, a data de nascimento e quando validou.
   async status(userId: number): Promise<CpfStatus> {
     const [row, payout] = await Promise.all([
       profilesRepository.findCpf(userId),
@@ -75,6 +79,7 @@ export const cpfService = {
    * chave única deixa passar uma.
    */
   async verify(userId: number, input: VerifyCpfInput, ctx: RequestContext): Promise<CpfStatus> {
+    // 1. Servidor com chave, perfil de freelancer existe e o CPF ainda não foi validado.
     if (!fieldEncryptionEnabled()) throw unavailable();
     const row = await profilesRepository.findCpf(userId);
     if (!row) {
@@ -86,6 +91,7 @@ export const cpfService = {
     }
     if (Number(row.cpf_verified) === 1) throw locked();
 
+    // 2. Nascimento: não pode ser no futuro e precisa de 18 anos, no "hoje" do fuso da conta.
     const user = await authFacade.findById(userId);
     const now = clock.now();
     const today = dayIn(timezoneOf(user?.timezone), now);
@@ -104,6 +110,7 @@ export const cpfService = {
       );
     }
 
+    // 3. CPF em outra conta? Confere pelo índice cego; depois cifra o CPF e calcula o índice novo.
     const candidates = blindIndexCandidates(CPF_INDEX_CONTEXT, input.cpf);
     if (await profilesRepository.cpfIndexTaken(candidates, userId)) throw taken();
     const sealedCpf = sealField(input.cpf);
@@ -111,6 +118,7 @@ export const cpfService = {
     // A chave foi conferida acima; isto segura uma regressão no field-crypto: texto puro não grava.
     if (!isSealedField(sealedCpf) || !index) throw unavailable();
 
+    // 4. Grava; CPF repetido (ER_DUP_ENTRY) vira "taken" e outra aba que validou antes, "locked".
     let saved: boolean;
     try {
       saved = await profilesRepository.saveVerifiedCpf(userId, {
@@ -154,6 +162,7 @@ export const cpfService = {
   },
 };
 
+// Erro 409 de CPF já validado: ele não muda pela tela, só pelo suporte.
 function locked(): HttpError {
   return new HttpError(
     409,
@@ -162,6 +171,7 @@ function locked(): HttpError {
   );
 }
 
+// Erro 409 de CPF que já está em outra conta do Escambo.
 function taken(): HttpError {
   return new HttpError(
     409,

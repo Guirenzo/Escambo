@@ -18,11 +18,14 @@ const ctx = (req: Request) => ({
   userAgent: req.headers['user-agent'] ?? null,
 });
 
+// GET /notifications — lista paginada (page e limit da query) das notificações do usuário logado,
+// mais recentes primeiro, com o total de não lidas.
 export async function getNotifications(req: Request, res: Response): Promise<void> {
   const { page, limit } = listNotificationsSchema.parse(req.query);
   res.json(await notificationsService.list(req.user!.uid, page, limit));
 }
 
+// POST /notifications/:id/read — marca uma notificação como lida; responde 204 sem corpo.
 export async function readNotification(req: Request, res: Response): Promise<void> {
   const { id } = notificationIdSchema.parse(req.params);
   await notificationsService.markRead(id, req.user!.uid);
@@ -106,6 +109,7 @@ export async function testPush(req: Request, res: Response): Promise<void> {
   res.json(await pushService.sendTest(req.user!.uid));
 }
 
+// POST /notifications/read-all — marca todas as não lidas como lidas e devolve quantas foram.
 export async function readAllNotifications(req: Request, res: Response): Promise<void> {
   const read = await notificationsService.markAllRead(req.user!.uid);
   res.json({ read });

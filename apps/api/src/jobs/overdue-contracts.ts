@@ -35,6 +35,8 @@ export interface OverdueContractsResult {
   failed: number[];
 }
 
+// Job dos prazos estourados (scheduler). Roda as fases 0 a 3 descritas acima, só nos fusos em que
+// é dia, e devolve os ids de cada fase e os que falharam.
 export async function runOverdueContracts(
   now: Date = clock.now(),
 ): Promise<OverdueContractsResult> {
@@ -54,6 +56,7 @@ export async function runOverdueContracts(
   };
   if (zones.length === 0) return result;
 
+  // Fase 0: pedidos de extensão sem resposta expiram.
   for (const row of await contractsRepository.findExtensionsToExpire(now, zones)) {
     try {
       if (await contractsService.expireExtension(row, graceHours, now)) result.expired.push(row.id);
@@ -63,6 +66,7 @@ export async function runOverdueContracts(
     }
   }
 
+  // Fase 1: prazo vencido sem entrega, ainda não avisado: avisa as duas partes.
   for (const row of await contractsRepository.findOverdueUnnoticed(now, zones)) {
     try {
       if (await contractsService.notifyOverdue(row, graceHours, now)) result.notified.push(row.id);
@@ -72,6 +76,7 @@ export async function runOverdueContracts(
     }
   }
 
+  // Fase 2: carência acabou: a plataforma abre a disputa por prazo.
   for (const row of await contractsRepository.findGraceEnded(now, zones)) {
     try {
       const disputeId = await contractsService.openOverdueDispute(row, now);
@@ -88,6 +93,7 @@ export async function runOverdueContracts(
     }
   }
 
+  // Fase 3: marco com prazo próprio vencido: avisa as duas partes, sem disputa.
   for (const m of await milestonesRepository.findOverdueUnnoticed(now, zones)) {
     try {
       if (await contractsService.notifyMilestoneOverdue(m, now)) result.milestones.push(m.id);

@@ -11,6 +11,8 @@ import { pushRepository } from '../modules/notifications/push.repository';
 
 export const STALE_PUSH_DAYS = 180;
 
+// Job (scheduler): com o push ligado, apaga as assinaturas paradas há STALE_PUSH_DAYS (180) dias.
+// Devolve quantas removeu, ou skipped 'push_off' se o canal está desligado.
 export async function runPurgePushSubscriptions(): Promise<{
   skipped: 'push_off' | null;
   removed: number;

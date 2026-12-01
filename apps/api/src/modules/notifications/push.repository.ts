@@ -45,6 +45,7 @@ export const pushRepository = {
     return res.affectedRows;
   },
 
+  /** As assinaturas (aparelhos) da conta, com as chaves, para o envio. */
   async listForUser(userId: number): Promise<PushSubscriptionRow[]> {
     const [rows] = await pool.query<PushSubscriptionRow[]>(
       `SELECT id, user_id, endpoint, p256dh, auth_key FROM push_subscriptions
@@ -54,6 +55,7 @@ export const pushRepository = {
     return rows;
   },
 
+  /** Quantos aparelhos a conta tem assinados. */
   async countForUser(userId: number): Promise<number> {
     const [rows] = await pool.query<(RowDataPacket & { n: number })[]>(
       'SELECT COUNT(*) AS n FROM push_subscriptions WHERE user_id = :userId',
@@ -62,6 +64,7 @@ export const pushRepository = {
     return Number(rows[0]?.n ?? 0);
   },
 
+  /** Este endpoint (aparelho) está assinado nesta conta? */
   async belongsTo(userId: number, endpoint: string): Promise<boolean> {
     const [rows] = await pool.query<(RowDataPacket & { n: number })[]>(
       'SELECT COUNT(*) AS n FROM push_subscriptions WHERE user_id = :userId AND endpoint = :endpoint',
@@ -79,6 +82,7 @@ export const pushRepository = {
     return res.affectedRows;
   },
 
+  /** Apaga a assinatura de um aparelho, só se for desta conta; false se não achou. */
   async remove(userId: number, endpoint: string): Promise<boolean> {
     const [res] = await pool.query<ResultSetHeader>(
       'DELETE FROM push_subscriptions WHERE user_id = :userId AND endpoint = :endpoint',
@@ -87,10 +91,12 @@ export const pushRepository = {
     return res.affectedRows > 0;
   },
 
+  /** Apaga a assinatura pelo id; o envio usa quando o serviço de push diz que ela morreu. */
   async removeById(id: number): Promise<void> {
     await pool.query<ResultSetHeader>('DELETE FROM push_subscriptions WHERE id = :id', { id });
   },
 
+  /** Anota a última entrega aceita (last_sent_at = agora) e limpa o último erro. */
   async markSent(id: number): Promise<void> {
     await pool.query<ResultSetHeader>(
       'UPDATE push_subscriptions SET last_sent_at = NOW(), last_error = NULL WHERE id = :id',
@@ -98,6 +104,7 @@ export const pushRepository = {
     );
   },
 
+  /** Guarda o erro da última tentativa, cortado em 255 caracteres (o tamanho da coluna). */
   async markError(id: number, error: string): Promise<void> {
     await pool.query<ResultSetHeader>(
       'UPDATE push_subscriptions SET last_error = :error WHERE id = :id',

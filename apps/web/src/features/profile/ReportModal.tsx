@@ -20,6 +20,7 @@ export interface ReportSubject {
   imageUrl?: string | null;
 }
 
+// true quando o alvo é uma imagem: a foto do perfil (avatar) ou um trabalho do portfólio.
 const isImage = (t: ReportTargetType): boolean => t === 'avatar' || t === 'portfolio_item';
 
 /**
@@ -44,6 +45,8 @@ export function ReportModal({
   const subject = subjects[index] ?? subjects[0]!;
   const image = isImage(subject.targetType);
 
+  // Clique em "Enviar denúncia": chama POST /reports (useCreateReport) com o alvo escolhido, o
+  // motivo e os detalhes (vazio vai como null), avisa e fecha o modal.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     try {

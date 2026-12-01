@@ -131,6 +131,7 @@ export const STALLED_KINDS: ReminderKind[] = ['revision', 'milestone_revision'];
 /** Uma página das candidatas. */
 export const REMINDER_PAGE = 200;
 
+// Coluna do id do item lembrado: o marco (m.id) ou a contratação (c.id).
 const entityOf = (s: ReminderSpec): string => (s.row === 'milestone' ? 'm.id' : 'c.id');
 // A contratação vem sempre primeiro: é a ordem de trava de todo o módulo.
 const fromOf = (s: ReminderSpec): string =>
@@ -138,6 +139,8 @@ const fromOf = (s: ReminderSpec): string =>
     ? 'contracts c STRAIGHT_JOIN contract_milestones m ON m.contract_id = c.id'
     : 'contracts c';
 
+// Trecho do WHERE que só deixa passar quem recebe o lembrete se o fuso dele está em :zones
+// (os fusos em que agora é dia, vindos do job) e a conta não foi excluída.
 function gateOf(s: ReminderSpec): string {
   const client = `${zoneOf('cu.timezone')} IN (:zones) AND cu.deleted_at IS NULL`;
   const freelancer = `${zoneOf('fu.timezone')} IN (:zones) AND fu.deleted_at IS NULL`;
@@ -147,6 +150,8 @@ function gateOf(s: ReminderSpec): string {
   return `${client} AND ${freelancer}`;
 }
 
+// Trecho do WHERE com a janela de tempo do lembrete: revisão parada desde :staleBefore, ou
+// vencimento entre :minDue e :maxDue (e início antigo o bastante, quando houver).
 function windowOf(s: ReminderSpec): string {
   if (s.timing === 'stalled') return `${s.due} IS NOT NULL AND ${s.due} <= :staleBefore`;
   // Condição necessária do slot: tira da fila o que ainda não pode sair (nem pela idade).

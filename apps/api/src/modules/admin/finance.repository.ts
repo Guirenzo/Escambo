@@ -61,6 +61,8 @@ export const bucketFormat = (granularity: FinanceGranularity): string =>
   granularity === 'month' ? '%Y-%m' : '%Y-%m-%d';
 
 export const financeRepository = {
+  // Soma o ledger por balde (dia, semana ou mês): receita da plataforma, depósitos, saques
+  // (descontado o que voltou de saque) e reembolsos. Chamado pelo financeService.report.
   async ledgerByBucket(
     from: Date,
     to: Date,

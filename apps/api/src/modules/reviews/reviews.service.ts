@@ -9,6 +9,8 @@ import type { CreateReviewInput, ListReviewsInput } from './reviews.schema';
 
 export const REVIEW_WINDOW_DAYS = 7; // RN-043
 
+// Converte a linha da avaliação no Review da API, com a resposta do freelancer. Removida pela
+// moderação: comentário e resposta saem (null).
 export function toReview(row: ReviewRow, response: string | null): Review {
   return {
     id: row.id,
@@ -25,6 +27,8 @@ export function toReview(row: ReviewRow, response: string | null): Review {
 }
 
 export const reviewsService = {
+  // Cria a avaliação depois das regras (RF-051, RN-041, RN-042, RN-043), dá XP ao freelancer
+  // e devolve a avaliação criada.
   async create(reviewerId: number, input: CreateReviewInput): Promise<Review> {
     const contract = await contractsFacade.findById(input.contractId);
     if (!contract) {
@@ -70,6 +74,8 @@ export const reviewsService = {
     return toReview(row!, null);
   },
 
+  // Avaliações públicas de um freelancer, paginadas; quando quem avaliou é empresa, vai o nome
+  // fantasia dela (reviewerCompany).
   async listForFreelancer(input: ListReviewsInput): Promise<Paginated<Review>> {
     const rows: ReviewListRow[] = await reviewsRepository.listForReviewee(
       input.freelancerId,

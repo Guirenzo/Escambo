@@ -109,6 +109,8 @@ function ResolveModal({ dispute, onClose }: { dispute: Dispute; onClose: () => v
   const [refund, setRefund] = useState(50);
   const [note, setNote] = useState('');
 
+  // "Aplicar decisão": chama POST /admin/disputes/:id/resolve (useResolveDispute) com a decisão,
+  // o percentual devolvido (só no "Dividir") e a justificativa. Com sucesso, fecha o modal.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     try {
@@ -197,6 +199,8 @@ function WithdrawalModal({
   const [text, setText] = useState('');
   const completing = action === 'complete';
 
+  // Confirma o modal: chama POST /admin/withdrawals/:id/complete (com a referência do pagamento)
+  // ou /fail (com o motivo) via useAdminWithdrawalAction. Com sucesso, fecha o modal.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     try {
@@ -268,6 +272,8 @@ function DeletionModal({
   const completing = action === 'complete';
   const blocked = r.activeContracts > 0 || r.balance > 0 || r.balancePending > 0;
 
+  // Confirma o modal: chama POST /admin/deletion-requests/:id/complete ou /reject (com a
+  // justificativa) via useAdminDeletionAction. Com sucesso, fecha o modal.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     try {
@@ -379,6 +385,8 @@ export function AdminView() {
   const qc = useQueryClient();
   const mfa = useMfaStatus();
   const [blocked, setBlocked] = useState(false);
+  // Chamada pelo AdminPanel quando os indicadores voltam 403 de 2FA: bloqueia o painel e manda
+  // reler a situação da 2FA (GET /auth/mfa).
   const onMfaRequired = useCallback(() => {
     setBlocked(true);
     void qc.invalidateQueries({ queryKey: qk.mfaStatus });
@@ -413,6 +421,7 @@ const ADMIN_SECTIONS: [string, string][] = [
   ['emails', 'E-mails'],
 ];
 
+// Número com a palavra no singular ou no plural: plural(2, 'saque', 'saques') = "2 saques".
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 /** Quantos e-mails a caixa de saída mostra de cada vez (a lista cresce com o uso da plataforma). */
@@ -439,6 +448,8 @@ function AttentionBand({
   health: ModerationHealth | undefined;
 }) {
   if (!m) return null;
+  // Uma entrada para cada fila com pendência, na ordem: disputas, saques, denúncias,
+  // contestações, chamados de suporte e exclusões.
   const items: Attention[] = [];
   if (m.openDisputes > 0)
     items.push({
@@ -539,12 +550,15 @@ function AttentionBand({
 /** Métricas, fila de mediação, fila de saques, pedidos LGPD, atendimento e e-mails. */
 function AdminPanel({ onMfaRequired }: { onMfaRequired: () => void }) {
   useScrollToHashWhenSettled();
+  // 1. Indicadores (GET /admin/metrics) e saúde da moderação dos últimos 30 dias.
   const metrics = useAdminMetrics();
   const health = useModerationHealth(30);
+  // 2. Se os indicadores voltam 403 pedindo 2FA, avisa o AdminView para trocar pelo cartão.
   const mfaBlocked = isMfaRequired(metrics.error);
   useEffect(() => {
     if (mfaBlocked) onMfaRequired();
   }, [mfaBlocked, onMfaRequired]);
+  // 3. Filas da página (disputas, saques, exclusões, e-mails) e qual modal está aberto.
   const disputes = useAdminDisputes();
   const [scope, setScope] = useState<'open' | 'all'>('open');
   const withdrawals = useAdminWithdrawals(scope);
@@ -566,6 +580,8 @@ function AdminPanel({ onMfaRequired }: { onMfaRequired: () => void }) {
   const [emailCount, setEmailCount] = useState(EMAIL_PAGE);
   const m = metrics.data;
 
+  // Botão "Processar" de um saque aguardando: chama POST /admin/withdrawals/:id/process
+  // (useAdminWithdrawalAction), que marca o saque como em processamento.
   async function startProcessing(w: AdminWithdrawal): Promise<void> {
     try {
       await act.mutateAsync({ id: w.id, action: 'process' });

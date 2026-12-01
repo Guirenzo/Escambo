@@ -98,6 +98,8 @@ export function DepositModal({
     }
   }, [current?.pixCode]);
 
+  // Botão "Gerar cobrança": POST /api/wallet/deposits com o valor (useCreateDeposit). Com a
+  // cobrança na tela, useDeposit consulta GET /api/wallet/deposits/:id a cada 3 s se pendente.
   async function generate(e: FormEvent): Promise<void> {
     e.preventDefault();
     try {
@@ -109,6 +111,8 @@ export function DepositModal({
     }
   }
 
+  // Botão "Copiar código": põe o PIX copia e cola na área de transferência; se o navegador
+  // bloquear, pede para a pessoa copiar à mão.
   async function copy(): Promise<void> {
     if (!current?.pixCode) return;
     try {
@@ -119,6 +123,8 @@ export function DepositModal({
     }
   }
 
+  // Botão "Simular pagamento" (só no gateway simulado): POST /api/wallet/deposits/:id/simulate
+  // (useSimulateDeposit) confirma a cobrança sem banco e a tela mostra o depósito pago.
   async function doSimulate(): Promise<void> {
     if (!current) return;
     try {

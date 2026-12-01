@@ -41,6 +41,7 @@ export function quantile(values: number[], q: number): number | null {
   return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (pos - lo);
 }
 
+// Mediana: o quantil 0,5 (null sem valores).
 export const median = (values: number[]): number | null => quantile(values, 0.5);
 
 /** Fração de `part` em `whole`, com três casas; null quando não há o que dividir. */
@@ -79,6 +80,7 @@ export function buildHistory(days: string[], rows: HistoryRows): ModerationHealt
     secsByDay.set(r.d, list);
   }
   return days.map((day) => {
+    // Quantas decisões do dia terminaram com esse status.
     const count = (status: string): number =>
       rows.decisions
         .filter((r) => r.d === day && r.status === status)
@@ -176,9 +178,12 @@ interface RemovalTypeRow extends RowDataPacket {
   n: number;
 }
 
+// Data em texto ISO, ou null quando não há data.
 const iso = (d: Date | null | undefined): string | null => (d ? new Date(d).toISOString() : null);
+// Soma o n das linhas com esse status.
 const countOf = (rows: StatusCountRow[], status: string): number =>
   rows.filter((r) => r.status === status).reduce((sum, r) => sum + Number(r.n), 0);
+// O quantil q das durações (em segundos), já em horas com uma casa; null sem linhas.
 const hoursOf = (rows: SecondsRow[], q: number): number | null => {
   const value = quantile(
     rows.map((r) => Number(r.secs)),
@@ -311,12 +316,15 @@ export const moderationHealthService = {
     return { history: buildHistory(listDays(since, now), { decisions, byDay, seconds }), slaHours };
   },
 
+  // Painel de saúde da moderação (GET /api/admin/moderation/health) dos últimos `days` dias:
+  // fila, decisões, detector automático, contestações, remoções, série por dia e relatório diário.
   async report(days: number, now: Date = new Date()): Promise<ModerationHealth> {
     const since = new Date(now.getTime() - days * DAY_MS);
     // O período fecha no mesmo `now` da série: o que for gravado durante a consulta fica para a
     // próxima, e a soma da série bate com o total por construção.
     const window = { since, until: now };
     const slaHours = await settingsService.number('moderation_sla_hours');
+    // 1. Todas as consultas do período em paralelo.
     const [
       queue,
       [appealQueue],
@@ -378,6 +386,7 @@ export const moderationHealthService = {
       settingsService.flag('moderation_sla_report_enabled'),
       settingsFacade.get(REPORT_STATE_KEY),
     ]);
+    // 2. Junta os números no formato do painel.
     const aq = appealQueue[0];
     const dismissed = countOf(decisionCounts, 'dismissed');
     const actioned = countOf(decisionCounts, 'actioned');

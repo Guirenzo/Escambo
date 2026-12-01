@@ -98,6 +98,7 @@ export function milestonesTacitNotices(f: {
   const sumAmount = ms.reduce((s, m) => s + m.amount, 0);
   const sumNet = ms.reduce((s, m) => s + m.net, 0);
   const list = milestoneList(ms.map((m) => m.title));
+  // Texto do prazo: "até <data>" quando todos venceram juntos; senão, "na hora de cada um".
   const until = (due: string | null): string => (due ? `até ${due}` : 'na hora de cada um');
   const end =
     f.completed && f.reviewUntil

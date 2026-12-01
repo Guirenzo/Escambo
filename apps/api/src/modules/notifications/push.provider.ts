@@ -81,6 +81,8 @@ export function vapidKeys(): { publicKey: string; privateKey: string } {
 
 export const simulatedPushProvider: PushProvider = {
   name: 'simulated',
+  // Não envia nada: só escreve no log o começo do endpoint, o título e a prioridade, e responde
+  // 'sent'.
   async send(target, payload, opts) {
     logger.info(
       {
@@ -96,6 +98,8 @@ export const simulatedPushProvider: PushProvider = {
 
 export const webPushProvider: PushProvider = {
   name: 'webpush',
+  // Envia de verdade pela biblioteca web-push, assinado com as chaves VAPID. Se falhar, traduz o
+  // status HTTP em 'gone' ou 'failed' (resultForStatus) em vez de lançar.
   async send(target, payload, opts) {
     try {
       // Dentro do try: chave faltando também é tentativa perdida, não exceção para quem envia.
@@ -122,11 +126,14 @@ export const webPushProvider: PushProvider = {
 /** Desligado: não entrega nada e não mexe na assinatura. */
 export const offPushProvider: PushProvider = {
   name: 'simulated',
+  // Sempre responde 'failed': nada foi entregue.
   async send() {
     return 'failed';
   },
 };
 
+// Escolhe o provedor pela variável PUSH_PROVIDER: webpush, off ou, em qualquer outro caso, o
+// simulado.
 export const activePushProvider = (): PushProvider => {
   if (env.PUSH_PROVIDER === 'webpush') return webPushProvider;
   if (env.PUSH_PROVIDER === 'off') return offPushProvider;

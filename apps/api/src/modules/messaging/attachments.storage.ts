@@ -21,6 +21,7 @@ export interface DetectedType {
   names: readonly string[];
 }
 
+// Diz se os bytes, a partir da posição `at`, são exatamente o texto ASCII dado.
 const startsWith = (b: Buffer, ascii: string, at = 0): boolean =>
   b.length >= at + ascii.length && b.subarray(at, at + ascii.length).toString('latin1') === ascii;
 
@@ -29,22 +30,27 @@ const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 /** Tipos aceitos e como reconhecê-los. SVG fica de fora de propósito (roda script). */
 const SIGNATURES: ReadonlyArray<{ match: (b: Buffer) => boolean; type: DetectedType }> = [
   {
+    // JPEG: começa com FF D8 FF.
     match: (b) => b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
     type: { mime: 'image/jpeg', ext: 'jpg', kind: 'image', names: ['jpg', 'jpeg'] },
   },
   {
+    // PNG: os 8 bytes fixos de PNG_MAGIC.
     match: (b) => b.length >= 8 && b.subarray(0, 8).equals(PNG_MAGIC),
     type: { mime: 'image/png', ext: 'png', kind: 'image', names: ['png'] },
   },
   {
+    // GIF: começa com GIF87a ou GIF89a.
     match: (b) => startsWith(b, 'GIF87a') || startsWith(b, 'GIF89a'),
     type: { mime: 'image/gif', ext: 'gif', kind: 'image', names: ['gif'] },
   },
   {
+    // WebP: RIFF no início e WEBP a partir do byte 8.
     match: (b) => startsWith(b, 'RIFF') && startsWith(b, 'WEBP', 8),
     type: { mime: 'image/webp', ext: 'webp', kind: 'image', names: ['webp'] },
   },
   {
+    // PDF: começa com %PDF-.
     match: (b) => startsWith(b, '%PDF-'),
     type: { mime: 'application/pdf', ext: 'pdf', kind: 'file', names: ['pdf'] },
   },
@@ -118,6 +124,7 @@ export function contentDisposition(kind: AttachmentKind, name: string): string {
 
 // ---------- disco ----------
 
+// Pasta absoluta dos anexos: DATA_DIR/uploads.
 export const uploadsDir = (): string => path.resolve(env.DATA_DIR, 'uploads');
 
 /** Caminho absoluto de uma chave, ou null se ela tentar sair da pasta de uploads. */

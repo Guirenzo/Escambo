@@ -111,6 +111,7 @@ export async function discardAttachments(files: StoredAttachment[]): Promise<voi
   await Promise.all(files.map((f) => removeAttachment(f.key)));
 }
 
+// Os dados do anexo da mensagem para a API (nome, tipo, tamanho, URL e expurgo), ou null sem anexo.
 function toAttachment(row: MessageRow): ChatAttachment | null {
   if (!row.file_url) return null;
   return {
@@ -130,6 +131,7 @@ const PURGED_MESSAGE: Record<PurgeReason, string> = {
   missing: 'O arquivo deste anexo não está mais disponível',
 };
 
+// Converte a linha de messages na mensagem do chat que a API e o socket devolvem.
 function toMessage(row: MessageRow): ChatMessage {
   // Removida pela moderação (ADR 44): as duas partes veem o aviso, sem o texto nem o anexo.
   const removedAt = row.removed_at ? new Date(row.removed_at).toISOString() : null;
@@ -214,6 +216,8 @@ export function responseHours(
   return Math.max(0, Math.round((ms / 3_600_000) * 100) / 100);
 }
 
+// Se a mensagem do freelancer responde a uma do cliente, mistura essas horas no tempo médio de
+// resposta do perfil dele.
 async function recordResponseTime(ctx: ConversationContext, messageId: number): Promise<void> {
   const previous = await messagingRepository.previousMessage(ctx.conversationId, messageId);
   const hours = responseHours(previous, ctx.contract.client_id);

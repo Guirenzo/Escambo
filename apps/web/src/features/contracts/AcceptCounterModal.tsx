@@ -10,6 +10,8 @@ import { OfferTerms, ReserveNotice } from './NegotiationSection';
 import { offerValue, reserveDelta } from './negotiation';
 import { useContractNow } from './useContractNow';
 
+// Modal da Sala em que o cliente aceita a contraproposta do freelancer: mostra os termos, quanto
+// fica em garantia e quanto falta na carteira (com botão Depositar no caso em R$).
 export function AcceptCounterModal({
   contract,
   onClose,
@@ -39,6 +41,8 @@ export function AcceptCounterModal({
     offer.seq % 2 === 0 &&
     (!n.respondBy || Date.parse(n.respondBy) > now) &&
     (!offer.deadlineAt || Date.parse(offer.deadlineAt) > now);
+  // Clique em "Aceitar e contratar": se a oferta ainda vale e o saldo basta, chama
+  // POST /contracts/:id/offers/:seq/accept (useAcceptCounterOffer) e fecha o modal.
   async function confirm(): Promise<void> {
     if (!active || !wallet.data || missing > 0 || accept.isPending || !offer) return;
     try {

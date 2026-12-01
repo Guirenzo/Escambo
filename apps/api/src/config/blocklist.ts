@@ -11,14 +11,19 @@ type Restriction = 'suspended' | 'banned';
 const blocked = new Map<number, Restriction>();
 
 export const blocklist = {
+  // Diz se o usuário está no retrato local (suspenso ou banido).
   has: (userId: number): boolean => blocked.has(userId),
+  // Devolve 'suspended' ou 'banned' para o usuário, ou undefined se ele não está no retrato.
   status: (userId: number): Restriction | undefined => blocked.get(userId),
+  // Põe ou atualiza o usuário no retrato; sem status, entra como 'banned'.
   add: (userId: number, status: Restriction = 'banned'): void => {
     blocked.set(userId, status);
   },
+  // Tira o usuário do retrato (ex.: conta reativada).
   delete: (userId: number): void => {
     blocked.delete(userId);
   },
+  // Quantos usuários estão no retrato.
   size: (): number => blocked.size,
   /** Carrega do banco os usuários com status suspended/banned (melhor esforço). */
   async hydrate(): Promise<number> {

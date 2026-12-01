@@ -47,6 +47,8 @@ export function closedPeriods(now: Date): { closedDay: string; periods: Period[]
   return { closedDay, periods };
 }
 
+// Job dos snapshots (último do scheduler). Pula o período que já tem snapshot e grava os outros
+// pelo usageService.snapshot. Devolve o último dia fechado e os períodos gravados e com falha.
 export async function runReportSnapshots(now: Date = clock.now()): Promise<ReportSnapshotsResult> {
   const { closedDay, periods } = closedPeriods(now);
   const since = periods.reduce((min, p) => (p.start < min ? p.start : min), closedDay);

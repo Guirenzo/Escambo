@@ -28,11 +28,13 @@ import { financeQuerySchema } from './finance.schema';
 import { financeService } from './finance.service';
 import { usageService } from './usage.service';
 
+// Pega o IP e o navegador (user-agent) do pedido, para gravar junto em cada registro de auditoria.
 const audit = (req: Request) => ({
   ip: req.ip ?? null,
   userAgent: req.headers['user-agent'] ?? null,
 });
 
+/** GET /admin/metrics — números do painel: usuários, contratações, disputas, saques e suporte. */
 export async function getMetrics(_req: Request, res: Response): Promise<void> {
   res.json(await adminService.getMetrics());
 }
@@ -63,10 +65,15 @@ export async function exportFinanceCsv(req: Request, res: Response): Promise<voi
   res.send(csv);
 }
 
+/** GET /admin/disputes — disputas ainda não resolvidas, que esperam a mediação do admin. */
 export async function listOpenDisputes(_req: Request, res: Response): Promise<void> {
   res.json(await adminService.listOpenDisputes());
 }
 
+/**
+ * POST /admin/disputes/:id/resolve — aplica a decisão (devolver, liberar ou dividir o valor),
+ * grava na auditoria sem esperar e devolve a disputa atualizada.
+ */
 export async function resolveDispute(req: Request, res: Response): Promise<void> {
   const { id } = disputeIdParamSchema.parse(req.params);
   const input = resolveDisputeSchema.parse(req.body);
@@ -82,6 +89,8 @@ export async function resolveDispute(req: Request, res: Response): Promise<void>
   res.json(dispute);
 }
 
+// Base comum de suspender, banir e reativar: lê o ulid da URL, chama o service, grava na
+// auditoria e responde 204 (sem corpo).
 async function moderate(
   req: Request,
   res: Response,
@@ -139,11 +148,13 @@ export async function resetUserCpf(req: Request, res: Response): Promise<void> {
 
 // ---------- Saques (processamento manual pelo admin) ----------
 
+/** GET /admin/withdrawals?status= — saques filtrados pela situação (padrão: os em aberto). */
 export async function listWithdrawals(req: Request, res: Response): Promise<void> {
   const { status } = adminWithdrawalsQuerySchema.parse(req.query);
   res.json(await withdrawalService.listForAdmin(status));
 }
 
+/** POST /admin/withdrawals/:id/process — o admin assume o pagamento (requested → processing). */
 export async function processWithdrawal(req: Request, res: Response): Promise<void> {
   const { id } = withdrawalIdParamSchema.parse(req.params);
   const w = await withdrawalService.process(req.user!.uid, id);
@@ -157,6 +168,7 @@ export async function processWithdrawal(req: Request, res: Response): Promise<vo
   res.json(w);
 }
 
+/** POST /admin/withdrawals/:id/complete — saque pago (a referência do banco é opcional). */
 export async function completeWithdrawal(req: Request, res: Response): Promise<void> {
   const { id } = withdrawalIdParamSchema.parse(req.params);
   const input = completeWithdrawalSchema.parse(req.body ?? {});
@@ -172,6 +184,7 @@ export async function completeWithdrawal(req: Request, res: Response): Promise<v
   res.json(w);
 }
 
+/** POST /admin/withdrawals/:id/fail — não deu para pagar; o valor volta à carteira do titular. */
 export async function failWithdrawal(req: Request, res: Response): Promise<void> {
   const { id } = withdrawalIdParamSchema.parse(req.params);
   const input = failWithdrawalSchema.parse(req.body ?? {});
@@ -195,11 +208,13 @@ export async function listEmails(req: Request, res: Response): Promise<void> {
 
 // ---------- LGPD: pedidos de exclusão de conta ----------
 
+/** GET /admin/deletion-requests?status= — pedidos de exclusão (padrão: os ainda pendentes). */
 export async function listDeletionRequests(req: Request, res: Response): Promise<void> {
   const { status } = adminDeletionsQuerySchema.parse(req.query);
   res.json(await lgpdService.listDeletionRequestsForAdmin(status));
 }
 
+/** POST /admin/deletion-requests/:id/complete — conclui o pedido: a conta é anonimizada. */
 export async function completeDeletionRequest(req: Request, res: Response): Promise<void> {
   const { id } = deletionIdParamSchema.parse(req.params);
   const r = await lgpdService.completeDeletion(req.user!.uid, id);
@@ -213,6 +228,7 @@ export async function completeDeletionRequest(req: Request, res: Response): Prom
   res.json(r);
 }
 
+/** POST /admin/deletion-requests/:id/reject — recusa o pedido; a nota é obrigatória. */
 export async function rejectDeletionRequest(req: Request, res: Response): Promise<void> {
   const { id } = deletionIdParamSchema.parse(req.params);
   const { note } = rejectDeletionSchema.parse(req.body ?? {});
@@ -228,8 +244,11 @@ export async function rejectDeletionRequest(req: Request, res: Response): Promis
   res.json(r);
 }
 
+/** POST /admin/users/:ulid/suspend — suspende a conta (as sessões abertas continuam). */
 export const suspendUser = (req: Request, res: Response) => moderate(req, res, 'suspend');
+/** POST /admin/users/:ulid/ban — bane a conta, encerra as sessões e desconecta o usuário. */
 export const banUser = (req: Request, res: Response) => moderate(req, res, 'ban');
+/** POST /admin/users/:ulid/reactivate — volta a conta suspensa ou banida para ativa. */
 export const reactivateUser = (req: Request, res: Response) => moderate(req, res, 'reactivate');
 
 /** GET /api/admin/storage — uso do volume (anexos do chat, cópias LGPD) e último expurgo. */

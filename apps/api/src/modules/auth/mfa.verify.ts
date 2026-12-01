@@ -36,9 +36,11 @@ export interface VerifiedFactor {
   recoveryCodesLeft: number | null;
 }
 
+// Erro 429 'mfa_locked': a 2FA da conta está travada por excesso de erros (espera 15 minutos).
 export const mfaLockedError = (): HttpError =>
   new HttpError(429, 'Muitas tentativas. Tente de novo em 15 minutos.', 'mfa_locked');
 
+// Erro 400 'invalid_mfa_code': o código digitado não conferiu (e a conta ainda não travou).
 export const invalidMfaCodeError = (): HttpError =>
   new HttpError(
     400,
@@ -65,6 +67,7 @@ export function parseMfaCode(input: string): { kind: 'totp' | 'recovery'; code: 
  * segredo, o código do app não confere e ninguém passa por ele (o de recuperação ainda vale).
  */
 export function openMfaSecret(row: MfaRow): Buffer {
+  // Registra o motivo no log (sem o valor) e lança o 500 'mfa_unreadable'.
   const fail = (reason: string): never => {
     logger.error({ userId: row.user_id, reason }, 'segredo da verificação em duas etapas ilegível');
     throw new HttpError(
@@ -92,9 +95,11 @@ export async function verifySecondFactor(
   input: string,
   opts: { context: MfaContext; ctx: MfaRequestContext },
 ): Promise<VerifiedFactor> {
+  // 1. Conta travada nem confere o código: 429 direto.
   if (Number(row.locked) === 1) throw mfaLockedError();
   const now = clock.now();
   const enabled = enabledMfa(row) !== null;
+  // Grava na auditoria onde o código foi usado (context) e o resultado; nunca o código.
   const audit = (action: string, newValue: Record<string, unknown>): void => {
     void auditService.log({
       userId: row.user_id,
@@ -107,6 +112,7 @@ export async function verifySecondFactor(
     });
   };
 
+  // 2. Código de 6 dígitos: confere o TOTP e, na 2FA ativa, grava o passo (não vale reusar).
   const parsed = parseMfaCode(input);
   if (parsed?.kind === 'totp') {
     const lastUsed = row.last_used_step === null ? null : Number(row.last_used_step);
@@ -115,6 +121,7 @@ export async function verifySecondFactor(
       return { method: 'totp', step, recoveryCodesLeft: null };
     }
   } else if (parsed?.kind === 'recovery' && enabled) {
+    // 3. Código de recuperação (só na 2FA ativa): procura um livre que bata e o marca como usado.
     const codes = parseStoredRecoveryCodes(row.recovery_codes);
     const index = findUnusedRecoveryCode(codes, row.user_id, parsed.code);
     if (index >= 0 && (await mfaRepository.useRecoveryCode(row.id, index, codes[index]!.h, now))) {
@@ -124,6 +131,7 @@ export async function verifySecondFactor(
     }
   }
 
+  // 4. Não conferiu: soma um erro; no 5º a conta trava (429), senão 400 código inválido.
   const locked = await mfaRepository.registerFailure(row.id, now);
   audit('auth.mfa_failed', { locked });
   throw locked ? mfaLockedError() : invalidMfaCodeError();

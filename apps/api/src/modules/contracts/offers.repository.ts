@@ -29,7 +29,9 @@ export interface OfferRow extends RowDataPacket {
   resolved_at: Date | null;
 }
 
+// Data em texto ISO para o JSON (ou null).
 const iso = (d: Date | string | null): string | null => (d ? new Date(d).toISOString() : null);
+// Os marcos gravados na oferta (coluna JSON): converte o texto em lista; sem marcos, null.
 export function offerMilestones(row: OfferRow): OfferMilestone[] | null {
   return typeof row.milestones === 'string' ? JSON.parse(row.milestones) : row.milestones;
 }
@@ -43,6 +45,8 @@ export function offerLiveAt(contract: ContractRow, offer: OfferRow, now: Date): 
       new Date(contract.proposal_expires_at).getTime() > now.getTime())
   );
 }
+// Converte a linha de contract_offers no ContractOffer da API (valores em número, datas em
+// ISO e o fuso em que o prazo da oferta é um dia).
 export function toOffer(row: OfferRow, contract: ContractRow): ContractOffer {
   return {
     seq: row.seq,
@@ -80,6 +84,7 @@ export interface OfferSnapshot {
 }
 
 export const offersRepository = {
+  // Todas as ofertas da contratação id, da 1 em diante (ordem de seq).
   async list(id: number, conn?: PoolConnection): Promise<OfferRow[]> {
     const [rows] = await (conn ?? pool).query<OfferRow[]>(
       'SELECT * FROM contract_offers WHERE contract_id = :id ORDER BY seq',
@@ -88,6 +93,7 @@ export const offersRepository = {
     return rows;
   },
 
+  // Grava uma oferta nova na transação; o autor (made_by) sai do número dela (madeByOf).
   async insert(conn: PoolConnection, input: OfferSnapshot): Promise<void> {
     await conn.query<ResultSetHeader>(
       `INSERT INTO contract_offers
@@ -128,6 +134,8 @@ export const offersRepository = {
     });
   },
 
+  // Fecha a oferta aberta número seq com o resultado (aceita, recusada, contraproposta...).
+  // Devolve false se ela já não estava aberta.
   async resolve(
     conn: PoolConnection,
     id: number,
@@ -161,6 +169,7 @@ export const offersRepository = {
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
+      // 1. Trava a contratação e confere que ela ainda é a que o service leu.
       const [rows] = await conn.query<ContractRow[]>(
         'SELECT * FROM contracts WHERE id = :id FOR UPDATE',
         { id: expected.id },
@@ -177,6 +186,7 @@ export const offersRepository = {
         await conn.rollback();
         return 'changed';
       }
+      // 2. A oferta atual precisa estar aberta, dentro da validade e ser do autor esperado.
       await this.ensureInitial(conn, row);
       const previous = (await this.list(row.id, conn)).find((o) => o.seq === seq);
       if (
@@ -188,6 +198,7 @@ export const offersRepository = {
         await conn.rollback();
         return 'changed';
       }
+      // 3. Oferta do cliente em dinheiro: ajusta a reserva ao novo valor (sem saldo: insufficient).
       const clientOffer = madeByOf(seq + 1) === 'client';
       if (clientOffer && row.payment_mode === 'cash') {
         await lockWallets(conn, [row.client_id], [input.uid]);
@@ -198,6 +209,7 @@ export const offersRepository = {
           }
         }
       }
+      // 4. Confere de novo os prazos depois das travas (a espera não estende a validade).
       const checkedAt = clock.now();
       if (
         !offerLiveAt(row, previous, checkedAt) ||
@@ -207,6 +219,8 @@ export const offersRepository = {
         await conn.rollback();
         return 'changed';
       }
+      // 5. Avança offer_seq e a validade e fecha a oferta anterior como 'countered'. Só a oferta
+      //    do cliente troca preço, prazo e marcos do contrato.
       const setters = clientOffer
         ? ', price = :price, platform_fee = :fee, freelancer_net = :net, deadline_at = :deadlineAt'
         : '';
@@ -234,6 +248,7 @@ export const offersRepository = {
         await conn.rollback();
         return 'changed';
       }
+      // 6. Grava a nova oferta e a linha do histórico; COMMIT.
       await this.insert(conn, {
         contractId: row.id,
         seq: seq + 1,

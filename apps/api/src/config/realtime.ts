@@ -44,6 +44,7 @@ async function deliver(room: string, event: string, payload: unknown): Promise<v
 }
 
 export const realtime = {
+  // Guarda o servidor Socket.IO (chamado no createSocketServer); com null, as emissões param.
   attach(server: Server | null): void {
     io = server;
   },

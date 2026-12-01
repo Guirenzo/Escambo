@@ -1,3 +1,24 @@
+/**
+ * Hooks de dados do web: a ponte entre as telas e a API, feita com o TanStack Query (ADR 13).
+ * Camada: estado de servidor do front. A tela chama um hook; o hook chama `api.x()` (lib/api.ts).
+ * Como o TanStack Query funciona, em poucas palavras:
+ *   - useQuery({ queryKey, queryFn }): busca e guarda no cache com aquela chave. A tela recebe
+ *     data, isLoading e error; quem usa a mesma chave divide a mesma resposta.
+ *   - useMutation({ mutationFn, onSuccess }): uma ação que muda algo no servidor (POST, PUT,
+ *     DELETE). Depois, invalida as chaves afetadas: o cache marca o dado como velho, busca de
+ *     novo e a tela se redesenha com o valor do servidor. É assim que a tela atualiza.
+ *   - useInfiniteQuery: lista paginada ("Carregar mais"), que junta as páginas.
+ * O cache (QueryClient) nasce em lib/query.ts e chega a todos pelo main.tsx.
+ */
+// Índice do arquivo:
+//   - qk: as chaves do cache num lugar só (quem grava e quem lê usam a mesma);
+//   - Queries: suporte, carteira, ranking, missões, serviços, contratações, extratos e
+//     notificações (useNotifications);
+//   - Mutations: ações da contratação (aceite, oferta, cancelamento, prazo, entrega, marcos),
+//     serviços, chat, carteira, notificações, trocas e perfis;
+//   - Fase B: créditos, impulsionamento e useCreateContract; avaliações; perfil público;
+//   - Favoritos: useFavorites e useToggleFavorite;
+//   - disputas, denúncias, LGPD, portfólio e admin; buscas salvas; 2FA e atendimento.
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -43,6 +64,8 @@ import { api, type ServiceQuery } from './api';
 import { orderByIds } from './reorder';
 
 /** Chaves de cache — centralizadas para invalidação consistente. */
+// Uma chave é uma lista, ex.: ['contract', 12]. Invalidar ['contract'] alcança todas as que
+// começam assim (o detalhe de toda contratação no cache); qk.contract(12), só aquela.
 export const qk = {
   support: (admin: boolean) => ['support', admin ? 'admin' : 'own'] as const,
   supportTickets: (admin: boolean, query: SupportTicketQuery) =>
@@ -120,17 +143,23 @@ export const useSupportTicket = (id: number | null, admin = false) =>
     refetchIntervalInBackground: false,
   });
 
+// Ações do suporte: abrir, responder, fechar e (só admin) mudar o chamado. Cada uma chama a
+// API e, no sucesso, recarrega os chamados e as notificações.
 export function useSupportActions(admin = false) {
   const qc = useQueryClient();
+  // Invalida os chamados (da pessoa ou do admin) e as notificações: as telas buscam de novo.
   const refresh = (): void => {
     void qc.invalidateQueries({ queryKey: qk.support(admin) });
     void qc.invalidateQueries({ queryKey: qk.notifications });
   };
   return {
+    // POST /api/support/tickets: abre um chamado.
     create: useMutation({
       mutationFn: (body: CreateSupportTicketRequest) => api.createSupportTicket(body),
       onSuccess: refresh,
     }),
+    // Responde o chamado: o admin em /api/admin/support/tickets/:id/messages; a pessoa em
+    // /api/support/tickets/:id/messages, só com o texto.
     reply: useMutation({
       mutationFn: ({
         id,
@@ -144,10 +173,12 @@ export function useSupportActions(admin = false) {
           : api.replySupportTicket(id, { message: body.message }),
       onSuccess: refresh,
     }),
+    // POST /api/support/tickets/:id/close: fecha o chamado.
     close: useMutation({
       mutationFn: (id: number) => api.closeSupportTicket(id),
       onSuccess: refresh,
     }),
+    // PATCH /api/admin/support/tickets/:id: o admin muda a prioridade ou o status.
     update: useMutation({
       mutationFn: ({ id, body }: { id: number; body: UpdateSupportTicketRequest }) =>
         api.adminUpdateSupportTicket(id, body),
@@ -156,7 +187,9 @@ export function useSupportActions(admin = false) {
   };
 }
 
+// GET /api/wallet: os saldos da carteira, no cache qk.wallet.
 export const useWallet = () => useQuery({ queryKey: qk.wallet, queryFn: () => api.wallet() });
+// GET /api/gamification/me: XP, nível, ranking e selos da conta (cache qk.gamification).
 export const useGamification = () =>
   useQuery({ queryKey: qk.gamification, queryFn: () => api.gamification() });
 /** Ranking (RF-067): sem filtro, o geral por XP; com categoria e/ou o "perto de mim", a RN-056. */
@@ -169,6 +202,8 @@ export const useLeaderboard = (filter?: LeaderboardQuery) =>
 /** Missão cumprida há menos disto foi cumprida pela própria leitura (a presença do dia). */
 const JUST_COMPLETED_MS = 60_000;
 
+// GET /api/gamification/me/missions: as missões do período. Se a própria leitura acabou de
+// cumprir uma missão, recarrega o XP e o ranking.
 export const useMissions = () => {
   const qc = useQueryClient();
   return useQuery({
@@ -189,8 +224,10 @@ export const useMissions = () => {
     },
   });
 };
+// GET /api/categories: as categorias de serviço; o cache vale por 5 min sem buscar de novo.
 export const useCategories = () =>
   useQuery({ queryKey: qk.categories, queryFn: () => api.categories(), staleTime: 5 * 60_000 });
+// GET /api/services com os filtros: a busca de serviços, sem o "Carregar mais".
 export const useServices = (p?: ServiceQuery) =>
   useQuery({ queryKey: qk.services(p), queryFn: () => api.listServices(p) });
 /** Tamanho da página da busca de serviços ("Carregar mais" traz a próxima). */
@@ -227,10 +264,13 @@ export const useContractList = (status: ContractStatus[] = []) =>
         ? last.page + 1
         : undefined,
   });
+// GET /api/contracts/:id: a contratação com o histórico (a Sala do contrato).
 export const useContractDetail = (id: number) =>
   useQuery({ queryKey: qk.contract(id), queryFn: () => api.contractDetail(id) });
+// GET /api/messaging/contracts/:id: as mensagens do chat do contrato.
 export const useChatHistory = (id: number) =>
   useQuery({ queryKey: qk.chat(id), queryFn: () => api.chatHistory(id) });
+// GET /api/withdrawals: os saques da conta.
 export const useWithdrawals = () =>
   useQuery({ queryKey: qk.withdrawals, queryFn: () => api.withdrawals() });
 /** Tamanho da página dos extratos de R$ e de créditos ("Carregar mais" traz a próxima). */
@@ -276,6 +316,7 @@ export const useWalletEarnings = (query: WalletEarningsQuery) =>
     // Trocar o período mantém o gráfico anterior (apagado) até o novo chegar: sem pulo de layout.
     placeholderData: keepPreviousData,
   });
+// GET /api/wallet/deposits: os depósitos da conta.
 export const useDeposits = () => useQuery({ queryKey: qk.deposits, queryFn: () => api.deposits() });
 /** Situação de uma cobrança; enquanto pendente, consulta a cada 3 s (o webhook pode chegar a qualquer momento). */
 export const useDeposit = (id: number | null, poll: boolean) =>
@@ -285,19 +326,30 @@ export const useDeposit = (id: number | null, poll: boolean) =>
     enabled: id != null,
     refetchInterval: poll ? 3000 : false,
   });
+/**
+ * Notificações da conta: o sino do topo (o Shell lê o `unreadCount`) e a tela Notificações.
+ * Busca de novo a cada 30 s como rede de segurança; o aviso na hora chega pelo socket
+ * (lib/realtime.ts), que invalida esta mesma chave (ADR 8).
+ */
 export const useNotifications = () =>
   useQuery({
     queryKey: qk.notifications,
     queryFn: () => api.notifications(),
     refetchInterval: 30_000,
   });
+// GET /api/barters: as trocas (escambo) da conta.
 export const useBarters = () => useQuery({ queryKey: qk.barters, queryFn: () => api.barters() });
+// GET /api/profiles/me: os perfis da conta (freelancer, cliente e empresa).
 export const useProfilesMe = () =>
   useQuery({ queryKey: qk.profiles, queryFn: () => api.profilesMe() });
 
 // ---------- Mutations (invalidam o que mudou) ----------
+// O padrão das mutations: chamam a API e, no onSuccess (ou no onSettled, que roda também no
+// erro, porque um 409 quer dizer que a tela está velha), invalidam as chaves do que mudou.
 type ContractAction = 'accept' | 'reject' | 'approve';
 
+// POST /api/contracts/:id/accept, /reject ou /approve. Também no erro, recarrega a lista, a
+// Sala, a carteira, o XP e os extratos de R$ e de créditos.
 export function useContractAction() {
   const qc = useQueryClient();
   return useMutation({
@@ -327,6 +379,8 @@ export function useCounterOffer() {
   });
 }
 
+// POST /api/contracts/:id/offers/:seq/accept: aceita a contraproposta. Também no erro,
+// recarrega a lista, a Sala, a carteira e os extratos.
 export function useAcceptCounterOffer() {
   const qc = useQueryClient();
   return useMutation({
@@ -377,9 +431,12 @@ export function useCancelContract() {
   });
 }
 
+// GET /api/profiles/me/dropouts: as desistências da própria conta.
 export const useMyDropouts = () =>
   useQuery({ queryKey: qk.myDropouts, queryFn: () => api.myDropouts() });
 
+// Recarrega tudo que uma desistência muda: as minhas, o perfil público, as contratações e as
+// telas do admin (desistências, saúde da moderação e denúncias).
 function invalidateDropouts(qc: ReturnType<typeof useQueryClient>): void {
   for (const key of [
     qk.myDropouts,
@@ -395,6 +452,7 @@ function invalidateDropouts(qc: ReturnType<typeof useQueryClient>): void {
   }
 }
 
+// POST /api/contracts/:id/dropout/agreed: o cliente concorda com a desistência do freelancer.
 export function useAgreeDropout() {
   const qc = useQueryClient();
   return useMutation({
@@ -403,6 +461,7 @@ export function useAgreeDropout() {
   });
 }
 
+// POST /api/profiles/me/dropouts/:id/appeal: contesta a desistência com um texto.
 export function useAppealDropout() {
   const qc = useQueryClient();
   return useMutation({
@@ -411,9 +470,11 @@ export function useAppealDropout() {
   });
 }
 
+// GET /api/admin/dropouts?status=appealed: as desistências contestadas (fila do admin).
 export const useAdminDropouts = () =>
   useQuery({ queryKey: qk.adminDropouts, queryFn: () => api.adminDropouts() });
 
+// GET /api/admin/users/:ulid/dropouts: as desistências de um usuário; só busca com o ulid.
 export const useAdminUserDropouts = (ulid: string) =>
   useQuery({
     queryKey: qk.adminUserDropouts(ulid),
@@ -421,6 +482,7 @@ export const useAdminUserDropouts = (ulid: string) =>
     enabled: Boolean(ulid),
   });
 
+// POST /api/admin/dropouts/:id/excuse ou /uphold: o admin abona ou mantém a desistência.
 export function useAdminDropoutDecision() {
   const qc = useQueryClient();
   return useMutation({
@@ -449,6 +511,8 @@ export function useRequestRevision() {
   });
 }
 
+// POST /api/contracts/:id/revisions/grant: o freelancer libera mais uma revisão.
+// Também no erro, recarrega a lista e a Sala.
 export function useGrantContractRevision() {
   const qc = useQueryClient();
   return useMutation({
@@ -460,6 +524,8 @@ export function useGrantContractRevision() {
   });
 }
 
+// POST /api/contracts/:id/milestones/:milestoneId/revisions/grant: mais uma revisão no
+// marco. Também no erro, recarrega a lista e a Sala.
 export function useGrantMilestoneRevision(contractId: number) {
   const qc = useQueryClient();
   return useMutation({
@@ -486,6 +552,7 @@ export function useRequestExtension() {
   });
 }
 
+// POST /api/contracts/:id/extension/accept ou /decline: o cliente decide o pedido de prazo.
 export function useResolveExtension() {
   const qc = useQueryClient();
   return useMutation({
@@ -506,6 +573,8 @@ export function useResolveExtension() {
   });
 }
 
+// POST /api/contracts/:id/deliver: o freelancer entrega (mensagem, arquivos e links).
+// Recarrega a lista e a Sala; com arquivo, o chat também.
 export function useDeliverContract() {
   const qc = useQueryClient();
   return useMutation({
@@ -560,6 +629,7 @@ export function useMilestoneAction(contractId: number) {
   });
 }
 
+// POST /api/services: publica o serviço e recarrega tudo sob ['services'].
 export function useCreateService() {
   const qc = useQueryClient();
   return useMutation({
@@ -590,6 +660,7 @@ export function useUpdateService() {
   });
 }
 
+// POST /api/messaging/contracts/:id: envia a mensagem e recarrega o chat.
 export function useSendMessage(contractId: number) {
   const qc = useQueryClient();
   return useMutation({
@@ -628,10 +699,12 @@ export const useAttachmentBlob = (url: string, name: string, enabled = true) =>
 
 /** Tudo que muda quando dinheiro entra ou sai da carteira. */
 const WALLET_KEYS = [qk.wallet, qk.walletTransactions, qk.deposits, qk.withdrawals] as const;
+// Recarrega o saldo, o extrato de R$, os depósitos e os saques (as chaves de WALLET_KEYS).
 function invalidateWallet(qc: ReturnType<typeof useQueryClient>): void {
   for (const key of WALLET_KEYS) void qc.invalidateQueries({ queryKey: key });
 }
 
+// POST /api/wallet/deposits: cria a cobrança do depósito e recarrega a lista de depósitos.
 export function useCreateDeposit() {
   const qc = useQueryClient();
   return useMutation({
@@ -640,6 +713,8 @@ export function useCreateDeposit() {
   });
 }
 
+// POST /api/wallet/deposits/:id/simulate (demonstração): grava no cache o depósito que voltou
+// e recarrega a carteira e as notificações.
 export function useSimulateDeposit() {
   const qc = useQueryClient();
   return useMutation({
@@ -652,6 +727,7 @@ export function useSimulateDeposit() {
   });
 }
 
+// POST /api/withdrawals/:id/cancel: cancela o saque e recarrega a carteira.
 export function useCancelWithdrawal() {
   const qc = useQueryClient();
   return useMutation({
@@ -660,6 +736,7 @@ export function useCancelWithdrawal() {
   });
 }
 
+// POST /api/withdrawals: pede o saque e recarrega a carteira.
 export function useRequestWithdrawal() {
   const qc = useQueryClient();
   return useMutation({
@@ -668,6 +745,7 @@ export function useRequestWithdrawal() {
   });
 }
 
+// POST /api/notifications/:id/read: marca a notificação como lida e recarrega a lista.
 export function useMarkNotificationRead() {
   const qc = useQueryClient();
   return useMutation({
@@ -676,6 +754,7 @@ export function useMarkNotificationRead() {
   });
 }
 
+// POST /api/notifications/read-all: marca todas como lidas e recarrega a lista.
 export function useMarkAllNotificationsRead() {
   const qc = useQueryClient();
   return useMutation({
@@ -684,6 +763,7 @@ export function useMarkAllNotificationsRead() {
   });
 }
 
+// POST /api/barters: propõe a troca; recarrega as trocas e os chats.
 export function useProposeBarter() {
   const qc = useQueryClient();
   return useMutation({
@@ -696,6 +776,7 @@ export function useProposeBarter() {
   });
 }
 
+// POST /api/barters/:id/accept, /reject ou /cancel; recarrega trocas, contratações e chats.
 export function useBarterAction() {
   const qc = useQueryClient();
   return useMutation({
@@ -710,6 +791,7 @@ export function useBarterAction() {
   });
 }
 
+// PUT /api/profiles/freelancer: salva o perfil de freelancer e recarrega os perfis.
 export function usePutFreelancerProfile() {
   const qc = useQueryClient();
   return useMutation({
@@ -718,6 +800,7 @@ export function usePutFreelancerProfile() {
   });
 }
 
+// PUT /api/profiles/client: salva o perfil de cliente e recarrega os perfis.
 export function usePutClientProfile() {
   const qc = useQueryClient();
   return useMutation({
@@ -738,6 +821,7 @@ export function usePutCompanyProfile() {
   });
 }
 
+// GET /api/profiles/company/:ulid: a página pública da empresa; só busca com o ulid.
 export const usePublicCompany = (ulid: string | undefined) =>
   useQuery({
     queryKey: qk.publicCompany(ulid ?? ''),
@@ -749,6 +833,7 @@ export const usePublicCompany = (ulid: string | undefined) =>
 export const useCpfStatus = (enabled = true) =>
   useQuery({ queryKey: qk.cpf, queryFn: () => api.cpfStatus(), enabled });
 
+// PUT /api/profiles/me/cpf: valida o CPF e grava a situação que voltou direto no cache.
 export function useVerifyCpf() {
   const qc = useQueryClient();
   return useMutation({
@@ -761,17 +846,23 @@ export function useVerifyCpf() {
 /** Extrato de créditos por período e com "Carregar mais", como o de R$ (RF-047). */
 export const useCreditTransactions = (period: WalletPeriod = {}) =>
   usePeriodLedger(qk.creditTransactions, period, (query) => api.creditTransactions(query));
+// GET /api/boosts/plans: os planos de impulsionamento; o cache vale por 5 min.
 export const useBoostPlans = () =>
   useQuery({ queryKey: qk.boostPlans, queryFn: () => api.boostPlans(), staleTime: 5 * 60_000 });
+// GET /api/boosts: os impulsionamentos da conta.
 export const useMyBoosts = () => useQuery({ queryKey: qk.myBoosts, queryFn: () => api.myBoosts() });
 
 /** Cliente contrata um serviço (dinheiro ou créditos Escambo). */
+// Quem usa: o ContratarModal, com `create.mutateAsync(body)` (chama api.createContract).
+// No sucesso invalida as contratações, a carteira e os chats: as telas abertas buscam de novo.
 export function useCreateContract() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateContractRequest) => api.createContract(body),
     onSuccess: () => {
+      // A lista do painel passa a mostrar a proposta nova.
       void qc.invalidateQueries({ queryKey: qk.contracts });
+      // Em dinheiro o valor fica reservado: o saldo livre da carteira mudou.
       void qc.invalidateQueries({ queryKey: qk.wallet });
       // A proposta nova reabre a conversa do par (RF-062), aberta em outra Sala.
       void qc.invalidateQueries({ queryKey: ['chat'] });
@@ -794,6 +885,7 @@ export function useCreateBoost() {
 }
 
 // ---------- Avaliações ----------
+// GET /api/reviews?freelancerId=: as avaliações do freelancer; só busca com o id.
 export const useFreelancerReviews = (freelancerId: number | undefined) =>
   useQuery({
     queryKey: qk.reviews(freelancerId ?? 0),
@@ -832,6 +924,7 @@ export function useRespondReview() {
 }
 
 // ---------- Perfil público ----------
+// GET /api/profiles/freelancer/:ulid: o perfil público do freelancer; só busca com o ulid.
 export const usePublicFreelancer = (ulid: string | undefined) =>
   useQuery({
     queryKey: qk.publicFreelancer(ulid ?? ''),
@@ -840,10 +933,17 @@ export const usePublicFreelancer = (ulid: string | undefined) =>
   });
 
 // ---------- Favoritos ----------
+/**
+ * Favoritos da conta (GET /favorites). As telas (Serviços, Serviço e Freelancer) montam com
+ * isso o que já é favorito e passam `favorited` ao ServiceCard: é o que pinta o coração.
+ */
 export const useFavorites = () =>
   useQuery({ queryKey: qk.favorites, queryFn: () => api.favorites() });
 
 /** Liga/desliga favorito de um serviço ou freelancer. */
+// Recebe o alvo e se ele já é favorito: já é, chama removeFavorite (DELETE); não é, chama
+// addFavorite (POST). No sucesso invalida qk.favorites: a lista volta do servidor e o coração
+// muda. Este hook não trata o erro (não tem onError).
 export function useToggleFavorite() {
   const qc = useQueryClient();
   return useMutation({
@@ -859,14 +959,17 @@ export function useToggleFavorite() {
       favorited
         ? api.removeFavorite(targetType, targetId)
         : api.addFavorite({ targetType, targetId }),
+    // Sem atualização otimista: o coração muda quando a lista nova chega do servidor.
     onSuccess: () => void qc.invalidateQueries({ queryKey: qk.favorites }),
   });
 }
 
 // ---------- Disputas, denúncias, LGPD e admin ----------
+// GET /api/disputes: as disputas da conta.
 export const useMyDisputes = () =>
   useQuery({ queryKey: qk.disputes, queryFn: () => api.disputes() });
 
+// POST /api/disputes: abre a disputa; recarrega as disputas e, também no erro, a contratação.
 export function useOpenDispute() {
   const qc = useQueryClient();
   return useMutation({
@@ -881,6 +984,7 @@ export function useOpenDispute() {
   });
 }
 
+// POST /api/reports: envia a denúncia (não recarrega nada).
 export function useCreateReport() {
   return useMutation({ mutationFn: (body: CreateContentReportRequest) => api.createReport(body) });
 }
@@ -888,11 +992,14 @@ export function useCreateReport() {
 /** Uma consulta por carga do app: o Shell e o Perfil dividem, e quem grava invalida. */
 export const useConsents = () =>
   useQuery({ queryKey: qk.consents, queryFn: () => api.consents(), staleTime: Infinity });
+// GET /api/lgpd/export-requests: os pedidos de cópia dos dados.
 export const useExportRequests = () =>
   useQuery({ queryKey: qk.exportRequests, queryFn: () => api.exportRequests() });
+// GET /api/lgpd/deletion-requests: os pedidos de exclusão da conta.
 export const useDeletionRequests = () =>
   useQuery({ queryKey: qk.deletionRequests, queryFn: () => api.deletionRequests() });
 
+// POST /api/lgpd/export-requests: pede a cópia dos dados e recarrega a lista de pedidos.
 export function useRequestExport() {
   const qc = useQueryClient();
   return useMutation({
@@ -901,6 +1008,7 @@ export function useRequestExport() {
   });
 }
 
+// POST /api/lgpd/deletion-requests: pede a exclusão (motivo opcional) e recarrega os pedidos.
 export function useRequestDeletion() {
   const qc = useQueryClient();
   return useMutation({
@@ -913,16 +1021,21 @@ export function useRequestDeletion() {
 export const usePortfolio = () =>
   useQuery({ queryKey: ['portfolio'] as const, queryFn: () => api.myPortfolio() });
 
+// Ações do portfólio: adicionar, remover e reordenar. Adicionar e remover recarregam a lista;
+// reordenar muda a lista na hora (veja o comentário do reorder).
 export function usePortfolioMutation() {
   const qc = useQueryClient();
+  // Marca a lista ['portfolio'] como velha: ela é buscada de novo.
   const invalidate = (): void => {
     void qc.invalidateQueries({ queryKey: ['portfolio'] });
   };
   return {
+    // POST /api/profiles/portfolio: adiciona um trabalho.
     add: useMutation({
       mutationFn: (body: UpsertPortfolioItemRequest) => api.addPortfolioItem(body),
       onSuccess: invalidate,
     }),
+    // DELETE /api/profiles/portfolio/:id: tira um trabalho.
     remove: useMutation({
       mutationFn: (id: number) => api.removePortfolioItem(id),
       onSuccess: invalidate,
@@ -935,15 +1048,18 @@ export function usePortfolioMutation() {
       mutationKey: ['portfolio', 'order'],
       scope: { id: 'portfolio-order' },
       mutationFn: (ids: number[]) => api.reorderPortfolio(ids),
+      // 1. Antes do pedido: cancela buscas em andamento, guarda a lista e já mostra a ordem nova.
       onMutate: async (ids) => {
         await qc.cancelQueries({ queryKey: ['portfolio'] });
         const previous = qc.getQueryData<PortfolioItem[]>(['portfolio']);
         if (previous) qc.setQueryData(['portfolio'], orderByIds(previous, ids));
         return { previous };
       },
+      // 2. Falhou: volta a lista guardada.
       onError: (_error, _ids, context) => {
         if (context?.previous) qc.setQueryData(['portfolio'], context.previous);
       },
+      // 3. Último pedido da fila: recarrega o portfólio e o perfil público.
       onSettled: () => {
         if (qc.isMutating({ mutationKey: ['portfolio', 'order'] }) === 1) {
           invalidate();
@@ -954,6 +1070,8 @@ export function usePortfolioMutation() {
   };
 }
 
+// GET /api/admin/finance: o relatório financeiro do período; mostra o anterior até o novo
+// chegar.
 export const useAdminFinance = (q: {
   from?: string;
   to?: string;
@@ -980,6 +1098,7 @@ export const useAdminUsage = (q: { from?: string; to?: string; granularity: Fina
  * avisos por todos os módulos; 30 s de atraso basta para um painel de acompanhamento.
  */
 export const ADMIN_METRICS_REFRESH_MS = 30_000;
+// GET /api/admin/metrics: os indicadores do painel, buscados de novo a cada 30 s.
 export const useAdminMetrics = () =>
   useQuery({
     queryKey: qk.adminMetrics,
@@ -987,6 +1106,7 @@ export const useAdminMetrics = () =>
     refetchInterval: ADMIN_METRICS_REFRESH_MS,
     refetchIntervalInBackground: false,
   });
+// GET /api/admin/storage: o espaço usado pelos anexos e o último expurgo.
 export const useAdminStorage = () =>
   useQuery({ queryKey: qk.adminStorage, queryFn: () => api.adminStorage() });
 
@@ -997,6 +1117,7 @@ export const useModerationHealth = (days: number) =>
     queryFn: () => api.adminModerationHealth(days),
     placeholderData: keepPreviousData,
   });
+// GET /api/admin/settings: os parâmetros da plataforma.
 export const useAdminSettings = () =>
   useQuery({ queryKey: qk.adminSettings, queryFn: () => api.adminSettings() });
 /** Comissão e prazos que a plataforma pratica agora (muda pelo painel admin). */
@@ -1031,9 +1152,12 @@ export function usePurgeAttachments() {
     onSuccess: () => void qc.invalidateQueries({ queryKey: qk.adminStorage }),
   });
 }
+// GET /api/admin/disputes: as disputas abertas, para o admin mediar.
 export const useAdminDisputes = () =>
   useQuery({ queryKey: qk.adminDisputes, queryFn: () => api.adminDisputes() });
 
+// POST /api/admin/disputes/:id/resolve: decide a disputa; recarrega as disputas, as
+// métricas e as contratações.
 export function useResolveDispute() {
   const qc = useQueryClient();
   return useMutation({
@@ -1049,15 +1173,19 @@ export function useResolveDispute() {
   });
 }
 
+// GET /api/admin/emails?limit=50: os últimos 50 e-mails da caixa de saída.
 export const useAdminEmails = () =>
   useQuery({ queryKey: qk.adminEmails, queryFn: () => api.adminEmails(50) });
 
+// GET /api/admin/deletion-requests?status=: os pedidos de exclusão, pendentes ou todos.
 export const useAdminDeletionRequests = (status: 'pending' | 'all') =>
   useQuery({
     queryKey: qk.adminDeletions(status),
     queryFn: () => api.adminDeletionRequests(status),
   });
 
+// POST /api/admin/deletion-requests/:id/complete ou /reject (nota opcional); recarrega a
+// fila e as métricas.
 export function useAdminDeletionAction() {
   const qc = useQueryClient();
   return useMutation({
@@ -1077,9 +1205,11 @@ export function useAdminDeletionAction() {
   });
 }
 
+// GET /api/admin/withdrawals?status=: os saques em aberto ou todos.
 export const useAdminWithdrawals = (status: 'open' | 'all') =>
   useQuery({ queryKey: qk.adminWithdrawals(status), queryFn: () => api.adminWithdrawals(status) });
 
+// POST /api/admin/withdrawals/:id/process, /complete ou /fail; recarrega a fila e as métricas.
 export function useAdminWithdrawalAction() {
   const qc = useQueryClient();
   return useMutation({
@@ -1177,6 +1307,7 @@ export function useAdminAppealDecision() {
   });
 }
 
+// POST /api/admin/users/:ulid/suspend, /ban ou /reactivate (não recarrega nada).
 export function useModerateUser() {
   return useMutation({
     mutationFn: ({ ulid, action }: { ulid: string; action: 'suspend' | 'ban' | 'reactivate' }) =>
@@ -1191,17 +1322,21 @@ export const useSavedSearches = () =>
 /** Criar, alterar (nome, alerta) e apagar buscas salvas; recarregam a lista. */
 export function useSavedSearchMutations() {
   const qc = useQueryClient();
+  // Recarrega a lista de buscas salvas.
   const done = (): void => void qc.invalidateQueries({ queryKey: qk.savedSearches });
   return {
+    // POST /api/saved-searches: salva uma busca.
     create: useMutation({
       mutationFn: (body: CreateSavedSearchRequest) => api.createSavedSearch(body),
       onSuccess: done,
     }),
+    // PATCH /api/saved-searches/:id: muda nome ou alerta da busca.
     update: useMutation({
       mutationFn: ({ id, ...body }: { id: number } & UpdateSavedSearchRequest) =>
         api.updateSavedSearch(id, body),
       onSuccess: done,
     }),
+    // DELETE /api/saved-searches/:id: apaga a busca.
     remove: useMutation({ mutationFn: (id: number) => api.deleteSavedSearch(id), onSuccess: done }),
   };
 }

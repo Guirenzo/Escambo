@@ -34,6 +34,7 @@ function actionText(c: ContractWithHistory): string {
 const openDelivered = (c: ContractWithHistory): boolean =>
   c.milestones.some((m) => m.status === 'delivered' || (m.status === 'funded' && !!m.deliveredAt));
 
+// Põe a primeira letra do texto em maiúscula (frase que começa no meio de outra).
 const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Revisão parada há esse tempo: o Escambo avisa as duas partes uma vez (ADR 58, RN-081). */
@@ -82,6 +83,7 @@ function lateText(
     c.hasMilestones && d.undeliveredMilestones > 0 && d.undeliveredMilestones < d.totalMilestones;
   const missing = partial ? 'as entregas que faltam' : 'entrega';
   const cancelOpen = !openDelivered(c);
+  // grace: o aviso de atraso já saiu e a carência corre até a disputa automática (mediationAt).
   if (d.state === 'grace') {
     if (who === 'freelancer') {
       return `Prazo vencido. Até ${moment(d.mediationAt)}: ${actionText(c)}, senão a disputa abre sozinha e o valor fica congelado até a decisão da mediação.${
@@ -189,6 +191,7 @@ export function DeadlineSection({
   const ext = contract.extension;
   // A data pedida vale até 23:59 no fuso dela (a API antiga não manda: o do prazo).
   const ez = ext?.deadlineZone ?? dz;
+  // Data e hora no fuso de quem lê; sem data, texto vazio.
   const moment = (iso: string | null): string => (iso ? momentText(iso, zone) : '');
   const late = d.state === 'due' || d.state === 'grace';
   const counting = d.state === 'running' || late;
@@ -196,6 +199,8 @@ export function DeadlineSection({
   const info = deadlineInfo(contract.deadlineAt, dz);
   const deadlinePassed = new Date(contract.deadlineAt).getTime() <= now;
 
+  // Cliente clica em "Aceitar novo prazo" ou "Recusar": chama
+  // POST /contracts/:id/extension/accept|decline (useResolveExtension) com o seq do pedido visto.
   async function decide(decision: 'accept' | 'decline'): Promise<void> {
     try {
       await resolve.mutateAsync({ id: contract.id, decision, seq: ext?.seq });
@@ -378,6 +383,8 @@ function ExtensionModal({
   const [date, setDate] = useState(addDaysToDay(min, 6));
   const [reason, setReason] = useState('');
 
+  // Envio do pedido: manda o fim do dia escolhido (23:59 no fuso do prazo) e o motivo para
+  // POST /contracts/:id/extension (useRequestExtension) e avisa até quando o cliente responde.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     try {

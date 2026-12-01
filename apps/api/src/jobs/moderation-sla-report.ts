@@ -37,6 +37,7 @@ export interface ModerationSlaReportResult {
   provider: string | null;
 }
 
+// Resultado de uma rodada que não enviou nada: só o motivo em skipped e o resto zerado.
 const nothing = (skipped: ModerationSlaReportResult['skipped']): ModerationSlaReportResult => ({
   skipped,
   breached: false,
@@ -48,9 +49,12 @@ const nothing = (skipped: ModerationSlaReportResult['skipped']): ModerationSlaRe
   provider: null,
 });
 
+// Job do relatório da meta da moderação (scheduler). Confere se é hora, grava a trava do dia e,
+// se a meta estourou, manda o e-mail a cada admin. Devolve o resumo (ou o motivo de ter pulado).
 export async function runModerationSlaReport(
   now: Date = new Date(),
 ): Promise<ModerationSlaReportResult> {
+  // 1. Portões: e-mail ligado, chave do painel, hora do dia e trava de hoje.
   // Do mais barato ao mais caro: o provedor é puro; a chave tem cache; a hora não custa nada.
   if (!mailService.enabled()) return nothing('mail_off');
   if (!(await settingsService.flag('moderation_sla_report_enabled'))) return nothing('disabled');
@@ -59,6 +63,7 @@ export async function runModerationSlaReport(
   const state = parseState(raw);
   if (!isDue(state, now)) return nothing('already_today');
 
+  // 2. Números: a série de ontem, a fila aberta, a meta em horas e os admins; diz se estourou.
   const slaHours = await settingsService.number('moderation_sla_hours');
   const [series, queue, slaRow, admins] = await Promise.all([
     moderationHealthService.history(1, now),
@@ -91,6 +96,7 @@ export async function runModerationSlaReport(
     return base;
   }
 
+  // 3. Monta o e-mail e envia a cada admin.
   const slaChangedAt =
     slaRow?.updated_at && new Date(slaRow.updated_at) >= startOfTodayBrt(now)
       ? new Date(slaRow.updated_at)

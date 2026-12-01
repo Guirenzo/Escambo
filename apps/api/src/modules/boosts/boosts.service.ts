@@ -8,6 +8,7 @@ import { boostsRepository, type BoostPlanRow, type BoostRow } from './boosts.rep
 /** Custo do boost em créditos Escambo (1 crédito ≈ R$1 do plano), nunca de graça: no mínimo 1. */
 const costCreditsOf = (priceReais: number): number => Math.max(1, Math.round(priceReais));
 
+// Lê a coluna features (JSON) do plano: texto vira objeto; texto inválido ou vazio vira null.
 function parseFeatures(raw: unknown): Record<string, unknown> | null {
   if (raw == null) return null;
   if (typeof raw === 'string') {
@@ -20,6 +21,7 @@ function parseFeatures(raw: unknown): Record<string, unknown> | null {
   return raw as Record<string, unknown>;
 }
 
+// Converte a linha do plano no BoostPlan da API, com o custo em créditos (costCreditsOf).
 function toPlan(r: BoostPlanRow): BoostPlan {
   const price = Number(r.price);
   return {
@@ -33,6 +35,7 @@ function toPlan(r: BoostPlanRow): BoostPlan {
   };
 }
 
+// Converte a linha do impulsionamento no Boost da API (datas em texto ISO).
 function toBoost(r: BoostRow): Boost {
   return {
     id: r.id,
@@ -47,6 +50,7 @@ function toBoost(r: BoostRow): Boost {
 }
 
 export const boostsService = {
+  // Os planos de impulsionamento ativos, do mais curto ao mais longo.
   async plans(): Promise<BoostPlan[]> {
     return (await boostsRepository.listPlans()).map(toPlan);
   },
@@ -92,6 +96,7 @@ export const boostsService = {
     return toBoost((await boostsRepository.findById(result.boostId))!);
   },
 
+  // Os impulsionamentos comprados pelo usuário, dos mais novos primeiro.
   async listMine(userId: number): Promise<Boost[]> {
     return (await boostsRepository.listForUser(userId)).map(toBoost);
   },

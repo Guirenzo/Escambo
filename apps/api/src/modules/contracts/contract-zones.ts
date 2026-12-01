@@ -6,7 +6,9 @@ interface ZonedRow {
   client_timezone?: string | null;
 }
 
+// Fuso de quem entrega (freelancer), lido da linha; sem fuso válido, Brasília.
 export const freelancerZoneOf = (row: ZonedRow) => timezoneOf(row.freelancer_timezone);
+// Fuso do cliente, lido da linha; sem fuso válido, Brasília.
 export const clientZoneOf = (row: ZonedRow) => timezoneOf(row.client_timezone);
 
 /**

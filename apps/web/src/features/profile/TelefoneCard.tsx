@@ -23,6 +23,8 @@ export function TelefoneCard() {
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // Grava o telefone (ou apaga, com null) em PUT /auth/phone (api.updatePhone) e põe o contato
+  // devolvido direto no cache. Erro aparece embaixo do campo.
   async function save(phone: string | null): Promise<void> {
     setSaving(true);
     setError(null);
@@ -42,6 +44,7 @@ export function TelefoneCard() {
   /** O que o campo mostra: o que está sendo digitado ou, sem edição, o número salvo. */
   const shown = (stored: string | null): string => draft ?? (stored ? formatPhone(stored) : '');
 
+  // Clique em "Salvar telefone": salva o que o campo mostra.
   function submit(e: FormEvent, stored: string | null): void {
     e.preventDefault();
     // Campo vazio apaga; salvar sem mexer regrava o mesmo número (nunca apaga sem querer).

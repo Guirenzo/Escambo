@@ -21,6 +21,8 @@ export const SUPPORT_PRIORITY: Record<SupportPriority, string> = {
   critical: 'Crítica',
 };
 
+// Texto do erro para a tela de suporte: se a API devolveu um código conhecido (ex.: ticket_limit),
+// troca pela frase em português; senão devolve a mensagem como veio.
 export function supportError(error: unknown): string {
   const message =
     error instanceof Error ? error.message : 'Não foi possível concluir. Tente novamente.';

@@ -63,6 +63,7 @@ function endpoints(): { auth: string; token: string } {
     : { auth: GOOGLE_AUTH_URL, token: GOOGLE_TOKEN_URL };
 }
 
+// O fetch de verdade do Node (o padrão). Nos testes, setGoogleFetchForTests troca por um falso.
 const realFetch: typeof fetch = (input, init) => fetch(input, init);
 let fetchImpl: typeof fetch = realFetch;
 
@@ -110,6 +111,8 @@ export function authorizationUrl(input: {
   return url.toString();
 }
 
+// Lê um pedaço do JWT (cabeçalho ou dados): base64url -> texto -> JSON. Devolve o objeto, ou null
+// se o pedaço faltar, não for JSON ou não for um objeto. Usada pelo validateIdToken.
 function decodeSegment(segment: string | undefined): Record<string, unknown> | null {
   if (!segment) return null;
   try {
@@ -144,6 +147,7 @@ export function validateIdToken(
   idToken: string,
   expected: { clientId: string; nonce: string; nowMs: number },
 ): GoogleIdentity {
+  // 1. Separa o JWT nas 3 partes e lê o cabeçalho e os dados; algoritmo 'none' é recusado.
   const parts = idToken.split('.');
   const header = decodeSegment(parts[0]);
   const claims = decodeSegment(parts[1]);
@@ -152,6 +156,7 @@ export function validateIdToken(
     throw new GoogleAuthError('invalid_id_token');
   }
 
+  // 2. Emissor tem que ser o Google.
   if (typeof claims.iss !== 'string' || !GOOGLE_ISSUERS.includes(claims.iss)) {
     throw new GoogleAuthError('invalid_id_token');
   }
@@ -163,6 +168,7 @@ export function validateIdToken(
   if (!audOk || (claims.azp !== undefined && claims.azp !== expected.clientId)) {
     throw new GoogleAuthError('invalid_id_token');
   }
+  // 3. Datas: não vencido (exp) e emitido há pouco (iat), com a folga de relógio.
   const now = expected.nowMs / 1000;
   const { exp, iat } = claims;
   if (typeof exp !== 'number' || exp + ID_TOKEN_CLOCK_SKEW_SECONDS <= now) {
@@ -175,6 +181,7 @@ export function validateIdToken(
   ) {
     throw new GoogleAuthError('invalid_id_token');
   }
+  // 4. O nonce tem que ser o desta ida; depois confere o formato do sub e do e-mail.
   if (typeof claims.nonce !== 'string' || !safeEqual(claims.nonce, expected.nonce)) {
     throw new GoogleAuthError('nonce_mismatch');
   }
@@ -188,6 +195,7 @@ export function validateIdToken(
   ) {
     throw new GoogleAuthError('invalid_id_token');
   }
+  // 5. Só entra e-mail que o Google confirmou. Devolve sub, e-mail e nome (até 150 letras).
   if (claims.email_verified !== true) throw new GoogleAuthError('email_not_verified');
 
   const name = typeof claims.name === 'string' ? claims.name.trim().slice(0, 150) : '';
@@ -204,6 +212,7 @@ export async function exchangeCode(input: {
   codeVerifier: string;
   nonce: string;
 }): Promise<GoogleIdentity> {
+  // 1. POST ao token endpoint do Google, com tempo limite. Rede fora vira 'token_exchange'.
   let res: Response;
   try {
     res = await fetchImpl(endpoints().token, {
@@ -231,6 +240,7 @@ export async function exchangeCode(input: {
     );
     throw new GoogleAuthError('token_exchange');
   }
+  // 2. Google recusou o código: loga só o status e o código do erro.
   const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
   if (!res.ok) {
     logger.warn(
@@ -239,6 +249,7 @@ export async function exchangeCode(input: {
     );
     throw new GoogleAuthError('token_exchange');
   }
+  // 3. Pega o id_token da resposta e confere com validateIdToken.
   if (typeof body?.id_token !== 'string') throw new GoogleAuthError('invalid_id_token');
   return validateIdToken(body.id_token, {
     clientId: env.GOOGLE_CLIENT_ID,

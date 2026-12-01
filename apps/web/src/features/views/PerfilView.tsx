@@ -47,6 +47,8 @@ function AvaliacoesRecebidas({ userId }: { userId: number }) {
   const toast = useToast();
   const [drafts, setDrafts] = useState<Record<number, string>>({});
 
+  // "Responder" numa avaliação: pega o rascunho dela e, se não estiver vazio, publica via
+  // useRespondReview (POST /reviews/:id/response). Mostra aviso de sucesso ou o erro.
   async function reply(id: number): Promise<void> {
     const text = (drafts[id] ?? '').trim();
     if (!text) return;
@@ -162,6 +164,11 @@ function SenhaDaConta() {
   return <SenhaCard hasPassword={contact.data?.hasPassword !== false} />;
 }
 
+/**
+ * Tela "Perfil" (/perfil): o cabeçalho de como os outros te veem, o Score e as avaliações (se for
+ * freelancer), os formulários de freelancer e de cliente (ou de empresa) e, embaixo, os cartões de
+ * conta: CPF, moderação, portfólio, e-mails, avisos, contato, senha, 2FA e privacidade.
+ */
 export function PerfilView() {
   usePageTitle('Perfil');
   // O painel admin manda para /perfil#dois-fatores quando exige a 2FA: rola até o cartão.
@@ -186,11 +193,13 @@ export function PerfilView() {
   const [lng, setLng] = useState<number | null>(null);
   const [locating, setLocating] = useState(false);
   const [availableDays, setAvailableDays] = useState<number[]>([]);
+  // Clique num dia da semana: marca o dia se estava desmarcado; desmarca se estava marcado.
   const toggleDay = (d: number): void =>
     setAvailableDays((days) => (days.includes(d) ? days.filter((x) => x !== d) : [...days, d]));
   // Períodos por dia (ADR 34): dia sem período marcado = o dia todo.
   const [availablePeriods, setAvailablePeriods] = useState<AvailablePeriods>({});
   const [isAvailable, setIsAvailable] = useState(true);
+  // Clique num período (manhã, tarde ou noite) de um dia: liga ou desliga só ele naquele dia.
   const togglePeriod = (d: number, p: AvailabilityPeriod): void =>
     setAvailablePeriods((cur) => {
       const list = cur[String(d)] ?? [];
@@ -252,6 +261,8 @@ export function PerfilView() {
     );
   }
 
+  // "Salvar freelancer": manda nome, foto, headline, bio, cidade, UF, localização e agenda via
+  // usePutFreelancerProfile (PUT /profiles/freelancer). Mostra aviso de sucesso ou o erro.
   async function saveFreelancer(e: FormEvent): Promise<void> {
     e.preventDefault();
     try {
@@ -277,6 +288,7 @@ export function PerfilView() {
     }
   }
 
+  // "Salvar cliente": manda nome, cidade e foto via usePutClientProfile (PUT /profiles/client).
   async function saveClient(e: FormEvent): Promise<void> {
     e.preventDefault();
     try {

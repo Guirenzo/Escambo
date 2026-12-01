@@ -50,13 +50,17 @@ function openCpf(stored: unknown): string | null {
   return opened.ok ? opened.value : FIELD_UNAVAILABLE;
 }
 
+// Atalho de consulta: roda o SQL com o :userId e devolve só as linhas.
 const q = async (sql: string, params: { userId: number }): Promise<RowDataPacket[]> => {
   const [rows] = await pool.query<RowDataPacket[]>(sql, params);
   return rows;
 };
 
+// Monta a cópia completa dos dados do titular (chamada pelo lgpdService.requestExport). Faz uma
+// consulta por tabela, só leitura, e devolve um objeto com nomes em português, pronto para JSON.
 export async function buildExport(userId: number): Promise<Record<string, unknown>> {
   const p = { userId };
+  // 1. Conta e perfis (freelancer, empresa, cliente) e portfólio
   const [user] = await q(
     `SELECT ulid, email, phone, role, status, email_verified_at, email_frequency, digest_hour, timezone,
             push_quiet_start, push_quiet_end, push_quiet_pass, last_digest_at, last_login_at, created_at,
@@ -96,6 +100,7 @@ export async function buildExport(userId: number): Promise<Record<string, unknow
       ORDER BY i.sort_order, i.id`,
     p,
   );
+  // 2. Consentimentos, serviços, contratações, negociação, chat, avaliações e trocas
   const consents = await q(
     `SELECT type, version, accepted, ip_address, user_agent, created_at
        FROM lgpd_consents WHERE user_id = :userId ORDER BY id`,
@@ -171,6 +176,7 @@ export async function buildExport(userId: number): Promise<Record<string, unknow
        FROM barter_agreements WHERE proposer_id = :userId OR receiver_id = :userId ORDER BY id`,
     p,
   );
+  // 3. Carteira: saldo, extratos, depósitos e saques
   const [wallet] = await q(
     `SELECT balance, balance_pending, credits_balance, credits_pending, currency
        FROM wallets WHERE user_id = :userId`,
@@ -202,6 +208,7 @@ export async function buildExport(userId: number): Promise<Record<string, unknow
       p,
     )
   ).map((row) => openDestination(row));
+  // 4. Disputas, denúncias, suporte, moderação, favoritos, buscas e notificações
   const disputes = await q(
     `SELECT d.id, d.contract_id, d.opened_by, d.reason, d.description, d.status, d.resolution,
             d.refund_percentage, d.resolution_note, d.resolved_at, d.created_at
@@ -292,6 +299,7 @@ export async function buildExport(userId: number): Promise<Record<string, unknow
     p,
   );
   const mfaEnabled = Number(mfa?.is_enabled ?? 0) === 1;
+  // 5. Pedidos de LGPD (exclusão e exportação) juntos, por data
   const lgpdRequests = await q(
     `SELECT 'exclusao' AS tipo, id, status, reason AS motivo, created_at
        FROM data_deletion_requests WHERE user_id = :userId
@@ -302,6 +310,7 @@ export async function buildExport(userId: number): Promise<Record<string, unknow
     p,
   );
 
+  // 6. Junta tudo no objeto final; o google_sub sai de "titular" e vai para "contaGoogle"
   return {
     formato: `escambo-export/${EXPORT_FORMAT_VERSION}`,
     exportadoEm: new Date().toISOString(),
@@ -358,6 +367,7 @@ export async function buildExport(userId: number): Promise<Record<string, unknow
 
 // ---------- armazenamento dos arquivos (DATA_DIR/exports) ----------
 
+// Pasta onde ficam os arquivos das cópias: DATA_DIR/exports.
 const exportsDir = (): string => path.resolve(env.DATA_DIR, 'exports');
 
 /** Caminho absoluto de um arquivo pelo nome guardado em `file_url` (nunca sai da pasta). */
@@ -366,6 +376,7 @@ export function exportFilePath(fileName: string): string {
   return path.join(exportsDir(), safe);
 }
 
+// Cria a pasta se faltar e grava os dados como JSON indentado. Devolve o tamanho em bytes.
 export async function writeExportFile(fileName: string, data: unknown): Promise<number> {
   await mkdir(exportsDir(), { recursive: true });
   const file = exportFilePath(fileName);
@@ -374,6 +385,7 @@ export async function writeExportFile(fileName: string, data: unknown): Promise<
   return Buffer.byteLength(body, 'utf8');
 }
 
+// Diz se o arquivo da cópia ainda está no disco (antes do download).
 export async function exportFileExists(fileName: string): Promise<boolean> {
   try {
     await stat(exportFilePath(fileName));
@@ -383,6 +395,7 @@ export async function exportFileExists(fileName: string): Promise<boolean> {
   }
 }
 
+// Abre o arquivo como stream de leitura; o controller envia (pipe) direto para a resposta.
 export function openExportFile(fileName: string): Readable {
   return createReadStream(exportFilePath(fileName));
 }

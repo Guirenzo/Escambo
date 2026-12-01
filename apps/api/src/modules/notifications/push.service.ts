@@ -101,6 +101,7 @@ const announcesDeadline = (type: string | undefined): boolean =>
   ((Object.hasOwn(QUIET_PASS_BY_TYPE, type) && QUIET_PASS_BY_TYPE[type] !== null) ||
     DEADLINE_FIRST_TYPES.has(type));
 
+// Lê o supportTicketId do `data` da notificação; null se não vier um inteiro positivo.
 const supportTicketIdOf = (data: Record<string, unknown> | null | undefined): number | null => {
   const id = data?.supportTicketId;
   return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
@@ -145,6 +146,8 @@ const TARGET_KEYS = [
   'dropoutId',
 ] as const;
 
+// Monta o que vai para o aparelho: título, corpo cortado, link de destino e a etiqueta (tag),
+// que vem do assunto (primeira chave de TARGET_KEYS presente no `data`) ou do id do aviso.
 export function buildPayload(
   params: {
     type: string;
@@ -209,6 +212,7 @@ export const pushService = {
     return env.PUSH_PROVIDER === 'off' ? '' : vapidKeys().publicKey;
   },
 
+  // POST /notifications/push: grava a assinatura deste aparelho na conta (ou atualiza as chaves).
   async subscribe(
     userId: number,
     sub: { endpoint: string; p256dh: string; auth: string },
@@ -216,6 +220,7 @@ export const pushService = {
     await pushRepository.upsert({ userId, ...sub });
   },
 
+  // DELETE /notifications/push: apaga a assinatura deste aparelho; false se não era desta conta.
   async unsubscribe(userId: number, endpoint: string): Promise<boolean> {
     return pushRepository.remove(userId, endpoint);
   },
@@ -241,12 +246,14 @@ export const pushService = {
     payload: PushPayload,
     opts: PushSendOptions = {},
   ): Promise<{ sent: number; removed: number; failed: number }> {
+    // 1. Canal desligado não envia nada; senão pega o provedor e os aparelhos da conta.
     if (env.PUSH_PROVIDER === 'off') return { sent: 0, removed: 0, failed: 0 };
     const provider = activePushProvider();
     const subs = await pushRepository.listForUser(userId);
     let sent = 0;
     let removed = 0;
     let failed = 0;
+    // 2. Para cada aparelho: tenta entregar e conta o resultado (enviado, removido ou falhou).
     for (const sub of subs) {
       let result: PushResult;
       try {
@@ -263,6 +270,7 @@ export const pushService = {
       if (result === 'sent') sent += 1;
       else if (result === 'gone') removed += 1;
       else failed += 1;
+      // 3. Anota na assinatura: entrega aceita, apaga a que não existe mais ou guarda o erro.
       try {
         if (result === 'sent') await pushRepository.markSent(sub.id);
         else if (result === 'gone') await pushRepository.removeById(sub.id);

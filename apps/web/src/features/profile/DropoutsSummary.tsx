@@ -3,6 +3,8 @@ import type { DropoutSummary } from '@escambo/types';
 const EXPLANATION =
   'Desistência é quando o freelancer encerra uma contratação já aceita; o cliente recebe de volta tudo o que estava em garantia.';
 
+// Etiqueta de desistências no perfil do freelancer: o número nos últimos 60 dias ou, com alerta,
+// uma etiqueta de alerta. Com `hiring` (na hora de contratar), só aparece quando há alerta.
 export function DropoutsSummary({
   summary,
   hiring = false,

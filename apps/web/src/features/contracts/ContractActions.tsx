@@ -61,8 +61,12 @@ export function ContractActions({
   );
   if (actions.length === 0) return null;
 
+  // Clique num botão de ação. Contraproposta, avaliar, disputa, cancelar e entrega (na Sala)
+  // abrem o modal ou levam para a Sala; o resto chama a API (aceitar, recusar, aprovar, entregar,
+  // pedir ou liberar revisão) e mostra um aviso.
   async function run(a: ContractAction): Promise<void> {
     if (a.key === 'grant_revision' && !window.confirm(GRANT_REVISION_CONFIRMATION)) return;
+    // 1. Ações que abrem um modal da Sala ou navegam até ela.
     if (a.key === 'counter' || a.key === 'accept_counter') {
       const open = a.key === 'counter' ? onCounter : onAcceptCounter;
       if (open) open();
@@ -87,6 +91,7 @@ export function ContractActions({
       onDeliver();
       return;
     }
+    // 2. Sair de uma negociação já em andamento pede confirmação.
     if (
       a.key === 'reject' &&
       contract.negotiation &&
@@ -96,11 +101,14 @@ export function ContractActions({
       )
     )
       return;
+    // 3. Entrega e pedido de revisão pedem um texto; vazio desiste.
     let text = '';
     if (a.prompt) {
       text = (window.prompt(a.prompt) ?? '').trim();
       if (!text) return;
     }
+    // 4. Chama a API: POST /contracts/:id/deliver, /request-revision, /revisions/grant,
+    // /accept, /reject ou /approve, conforme a ação.
     try {
       if (a.key === 'deliver') await deliver.mutateAsync({ id: contract.id, message: text });
       else if (a.key === 'revision') await revision.mutateAsync({ id: contract.id, note: text });

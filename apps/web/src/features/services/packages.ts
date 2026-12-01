@@ -41,6 +41,7 @@ export const revisionsLabel = (n: number): string => `${n} ${n === 1 ? 'revisão
 export const normalizeFeature = (raw: string): string =>
   raw.normalize('NFC').replace(/\s+/g, ' ').trim();
 
+// Chave para comparar itens: o texto normalizado e em minúsculas ("Logo" e "logo " são iguais).
 const featureKey = (text: string): string => normalizeFeature(text).toLocaleLowerCase('pt-BR');
 
 /** Por que o item não entra na lista atual; null = entra. */

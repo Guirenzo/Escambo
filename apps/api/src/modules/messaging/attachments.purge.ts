@@ -33,6 +33,7 @@ export interface PurgeSummary {
 
 export type LastPurge = NonNullable<AdminStorage['lastPurge']>;
 
+// Dias de retenção dos anexos: attachment_retention_days do painel, ou 180 se não houver.
 export const retentionDays = (): Promise<number> =>
   settingsFacade.getNumber('attachment_retention_days', DEFAULT_RETENTION_DAYS);
 
@@ -82,6 +83,7 @@ export async function removeOrphans(now: Date = new Date()): Promise<number> {
   return removed;
 }
 
+// O registro do último expurgo (guardado em platform_settings), ou null se não há ou está quebrado.
 export async function lastPurge(): Promise<LastPurge | null> {
   const raw = await settingsFacade.get(LAST_PURGE_KEY);
   if (!raw) return null;
@@ -92,6 +94,7 @@ export async function lastPurge(): Promise<LastPurge | null> {
   }
 }
 
+// Grava o registro deste expurgo (hora, quantos, quem disparou); é a trava diária do job.
 export async function recordPurge(entry: LastPurge): Promise<void> {
   await settingsFacade.setJson(LAST_PURGE_KEY, JSON.stringify(entry));
 }

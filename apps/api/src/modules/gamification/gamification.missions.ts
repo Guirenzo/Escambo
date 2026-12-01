@@ -37,10 +37,13 @@ export const MISSION_ACTIONS = [
 ] as const satisfies readonly MissionAction[];
 const MISSION_TYPES = ['daily', 'weekly', 'achievement'] as const satisfies readonly MissionType[];
 
+// O valor é uma das ações de MISSION_ACTIONS.
 const isAction = (v: unknown): v is MissionAction =>
   typeof v === 'string' && (MISSION_ACTIONS as readonly string[]).includes(v);
+// O valor é um dos tipos de missão: daily, weekly ou achievement.
 const isType = (v: unknown): v is MissionType =>
   typeof v === 'string' && (MISSION_TYPES as readonly string[]).includes(v);
+// O valor é um inteiro maior que zero.
 const isPositiveInt = (v: unknown): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v > 0;
 
@@ -163,6 +166,7 @@ export interface EvaluateOptions {
  * banido ou excluído) recebe a lista vazia e nada é gravado.
  */
 async function evaluate(userId: number, opts: EvaluateOptions = {}): Promise<Mission[]> {
+  // 1. Conta que pode cumprir missões, o fuso dela e o catálogo (filtrado pelas ações do evento).
   const account = await missionsRepository.findAccount(userId);
   if (!account) return [];
   const zone = timezoneOf(account.timezone);
@@ -173,6 +177,7 @@ async function evaluate(userId: number, opts: EvaluateOptions = {}): Promise<Mis
     .filter((m) => !opts.actions || opts.actions.includes(m.action));
   if (catalog.length === 0) return [];
 
+  // 2. O período vigente de cada missão e o progresso já gravado nesses períodos.
   const periods = new Map(catalog.map((m) => [m.id, missionPeriod(m.type, zone, now)]));
   const keys = [...new Set([...periods.values()].map((p) => p.key))];
   const stored = new Map(
@@ -181,6 +186,7 @@ async function evaluate(userId: number, opts: EvaluateOptions = {}): Promise<Mis
       .map((r) => [Number(r.mission_id), r]),
   );
 
+  // 3. Cada missão não cumprida: reconta na fonte, grava se subiu e, na meta, conclui com o XP.
   const out: Mission[] = [];
   for (const m of catalog) {
     const period = periods.get(m.id)!;

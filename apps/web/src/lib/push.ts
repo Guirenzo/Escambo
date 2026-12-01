@@ -44,6 +44,7 @@ export function urlBase64ToUint8Array(base64url: string): Uint8Array<ArrayBuffer
  */
 const ENDPOINT_KEY = 'escambo.push.endpoint';
 
+// Guarda no localStorage o endpoint da assinatura deste aparelho (null apaga).
 export function rememberDeviceEndpoint(endpoint: string | null): void {
   try {
     if (endpoint) localStorage.setItem(ENDPOINT_KEY, endpoint);
@@ -53,6 +54,7 @@ export function rememberDeviceEndpoint(endpoint: string | null): void {
   }
 }
 
+// Lê o endpoint guardado (null se não há ou se o navegador bloqueia o localStorage).
 export function lastDeviceEndpoint(): string | null {
   try {
     return localStorage.getItem(ENDPOINT_KEY);
@@ -91,6 +93,7 @@ export function pushStateOf(
   return subscribed ? 'on' : 'off';
 }
 
+// O navegador tem o que o push precisa: service worker, PushManager e Notification.
 export const pushSupported = (): boolean =>
   typeof window !== 'undefined' &&
   'serviceWorker' in navigator &&
@@ -119,11 +122,13 @@ export interface DeviceSubscription {
 
 /** Pede permissão (se ainda não respondida) e assina este aparelho com a chave da API. */
 export async function subscribeDevice(publicKey: string): Promise<DeviceSubscription> {
+  // Pede a permissão só se a pessoa ainda não respondeu; negada, para aqui com erro.
   const permission =
     Notification.permission === 'default'
       ? await Notification.requestPermission()
       : Notification.permission;
   if (permission !== 'granted') throw new Error('Permissão de avisos negada no navegador');
+  // Registra o service worker e vê se este aparelho já tem assinatura.
   const registration = await ensureServiceWorker();
   const existing = await registration.pushManager.getSubscription();
   // Assinatura de uma chave antiga não serve e ainda atrapalha a nova: desfaz e assina de novo.
@@ -137,6 +142,7 @@ export async function subscribeDevice(publicKey: string): Promise<DeviceSubscrip
           userVisibleOnly: true,
           applicationServerKey: urlBase64ToUint8Array(publicKey),
         });
+  // Confere se vieram o endpoint e as duas chaves; guarda o endpoint e devolve como a API quer.
   const json = subscription.toJSON();
   const keys = json.keys ?? {};
   if (!json.endpoint || !keys.p256dh || !keys.auth) {

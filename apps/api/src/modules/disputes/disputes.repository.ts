@@ -83,6 +83,7 @@ export const disputesRepository = {
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
+      // Trava a contratação e confere o status; depois abre a disputa (openInTx) e faz o COMMIT.
       const [current] = await conn.query<RowDataPacket[]>(
         `SELECT status FROM contracts WHERE id = :contractId FOR UPDATE`,
         { contractId: d.contractId },
@@ -119,6 +120,7 @@ export const disputesRepository = {
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
+      // Trava a contratação e confere se o status permite disputa.
       const [current] = await conn.query<RowDataPacket[]>(
         'SELECT status FROM contracts WHERE id = :contractId FOR UPDATE',
         { contractId: d.contractId },
@@ -134,6 +136,7 @@ export const disputesRepository = {
         await conn.rollback();
         return { refused: 'not_disputable' };
       }
+      // Antes da hora de abertura da janela (disputeOpensAt): recusa como too_early.
       const opensAt = disputeOpensAt(windowFacts(row));
       const now = clock.now();
       if (!opensAt || now.getTime() < opensAt.getTime()) {
@@ -159,6 +162,7 @@ export const disputesRepository = {
     }
   },
 
+  // Uma disputa pelo id; undefined se não existe.
   async findById(id: number): Promise<DisputeRow | undefined> {
     const [rows] = await pool.query<DisputeRow[]>(`SELECT * FROM disputes WHERE id = :id LIMIT 1`, {
       id,
@@ -166,6 +170,7 @@ export const disputesRepository = {
     return rows[0];
   },
 
+  // Disputas das contratações em que o usuário é cliente ou freelancer, das mais novas primeiro.
   async listForUser(userId: number): Promise<DisputeRow[]> {
     const [rows] = await pool.query<DisputeRow[]>(
       `SELECT d.* FROM disputes d
@@ -177,6 +182,7 @@ export const disputesRepository = {
     return rows;
   },
 
+  // Disputas ainda em aberto (open, under_review, awaiting_parties), das mais antigas primeiro.
   async listOpen(): Promise<DisputeRow[]> {
     const [rows] = await pool.query<DisputeRow[]>(
       `SELECT * FROM disputes WHERE status IN ${OPEN_STATUSES} ORDER BY id ASC`,
@@ -246,6 +252,7 @@ export const disputesRepository = {
         await barterRepository.applyDisputeSettlement(conn, barterSettlement, p.adminId);
       }
       await lockWallets(conn, walletUserIds, [p.adminId]);
+      // Marca a disputa como resolvida (só se ainda não estava).
       const [upd] = await conn.query<ResultSetHeader>(
         `UPDATE disputes
             SET status = 'resolved', resolution = :resolution, refund_percentage = :refundPercentage,
@@ -264,12 +271,14 @@ export const disputesRepository = {
         return false;
       }
 
+      // Encerra a contratação: completed ou cancelled, com a data na coluna certa.
       const tsColumn = p.contractFinalStatus === 'completed' ? 'completed_at' : 'cancelled_at';
       await conn.query<ResultSetHeader>(
         `UPDATE contracts SET status = :status, ${tsColumn} = NOW() WHERE id = :contractId`,
         { status: p.contractFinalStatus, contractId: p.contractId },
       );
 
+      // Em R$: o retido do freelancer sai inteiro; ele recebe a parte dele e o cliente o reembolso.
       if (p.paymentMode === 'cash' && p.escrowNet > 0) {
         const okF = await applyWalletEffect(conn, {
           userId: p.freelancerId,
@@ -334,6 +343,7 @@ export const disputesRepository = {
         }
       }
 
+      // Linha do tempo da contratação e registro da ação do admin; depois o COMMIT.
       await conn.query<ResultSetHeader>(
         `INSERT INTO contract_status_history (contract_id, changed_by, old_status, new_status, note, source)
          VALUES (:contractId, :adminId, 'disputed', :status, :note, :source)`,

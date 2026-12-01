@@ -13,10 +13,12 @@ export const disputesFacade = {
     return disputesRepository.create(...args);
   },
 
+  /** Uma disputa pelo id (repassa ao repository); undefined se não existe. */
   findById(id: number): Promise<DisputeRow | undefined> {
     return disputesRepository.findById(id);
   },
 
+  /** As disputas ainda em aberto, para a fila do admin (repassa ao repository). */
   listOpen(): Promise<DisputeRow[]> {
     return disputesRepository.listOpen();
   },

@@ -10,8 +10,10 @@ export interface ScoreSignals {
 // Pesos das dimensões (somam 1).
 const W = { quality: 0.4, experience: 0.25, socialProof: 0.2, responsiveness: 0.15 };
 
+// Prende o número entre lo e hi (padrão 0 a 100): abaixo vira lo, acima vira hi.
 const clamp = (n: number, lo = 0, hi = 100): number => Math.max(lo, Math.min(hi, n));
 
+// Faixa do score: 85+ elite, 70+ top, 50+ confiável; abaixo de 50, novato.
 function tierFor(score: number): ScoreTier {
   if (score >= 85) return 'elite';
   if (score >= 70) return 'top';

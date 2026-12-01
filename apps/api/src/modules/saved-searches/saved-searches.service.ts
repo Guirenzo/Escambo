@@ -20,6 +20,7 @@ export function parseFilters(v: unknown): SavedSearchFilters | null {
   return obj && typeof obj === 'object' && !Array.isArray(obj) ? (obj as SavedSearchFilters) : null;
 }
 
+// Converte a linha do banco no formato da API (camelCase, filtros lidos, datas em ISO).
 export function toSavedSearch(r: SavedSearchRow): SavedSearch {
   return {
     id: r.id,
@@ -38,6 +39,8 @@ export const searchLabel = (s: { name: string | null; query: string | null }): s
   s.name?.trim() || s.query?.trim() || 'sua busca salva';
 
 export const savedSearchesService = {
+  // Salva uma busca nova. Recusa com 409 'saved_search_limit' se já tem SAVED_SEARCHES_MAX.
+  // Alerta desligado e frequência 'hourly' por padrão. Devolve a busca criada.
   async create(userId: number, input: CreateSavedSearchInput): Promise<SavedSearch> {
     if ((await savedSearchesRepository.countForUser(userId)) >= SAVED_SEARCHES_MAX) {
       throw new HttpError(
@@ -58,10 +61,12 @@ export const savedSearchesService = {
     return toSavedSearch((await savedSearchesRepository.findForUser(id, userId))!);
   },
 
+  // Lista as buscas do usuário, já no formato da API.
   async list(userId: number): Promise<SavedSearch[]> {
     return (await savedSearchesRepository.listForUser(userId)).map(toSavedSearch);
   },
 
+  // Edita nome, alerta ou frequência; 404 se a busca não é do usuário. Devolve a busca atualizada.
   async update(id: number, userId: number, input: UpdateSavedSearchInput): Promise<SavedSearch> {
     if (!(await savedSearchesRepository.findForUser(id, userId))) {
       throw new HttpError(404, 'Busca salva não encontrada', 'saved_search_not_found');
@@ -70,6 +75,7 @@ export const savedSearchesService = {
     return toSavedSearch((await savedSearchesRepository.findForUser(id, userId))!);
   },
 
+  // Apaga a busca do usuário; 404 'saved_search_not_found' se não achou.
   async remove(id: number, userId: number): Promise<void> {
     const ok = await savedSearchesRepository.remove(id, userId);
     if (!ok) throw new HttpError(404, 'Busca salva não encontrada', 'saved_search_not_found');

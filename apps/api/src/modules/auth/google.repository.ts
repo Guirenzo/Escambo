@@ -26,6 +26,7 @@ export interface GoogleTicketRow extends RowDataPacket {
 }
 
 export const googleRepository = {
+  // A conta já vinculada a este Google (pelo sub, o id fixo da pessoa no Google), ou undefined.
   async findBySub(sub: string): Promise<GoogleUserRow | undefined> {
     const [rows] = await pool.query<GoogleUserRow[]>(
       `SELECT ${USER_COLUMNS}, google_sub FROM users WHERE google_sub = :sub LIMIT 1`,
@@ -34,6 +35,7 @@ export const googleRepository = {
     return rows[0];
   },
 
+  // A conta com este e-mail, junto com o google_sub (vinculada ou não), ou undefined.
   async findByEmail(email: string): Promise<GoogleUserRow | undefined> {
     const [rows] = await pool.query<GoogleUserRow[]>(
       `SELECT ${USER_COLUMNS}, google_sub FROM users WHERE email = :email LIMIT 1`,

@@ -25,6 +25,8 @@ interface Tab {
   screen: ReactNode;
 }
 
+// Monta as abas do "Como funciona": Contratar e Oferecer sempre; Trocar só com a troca ligada.
+// A taxa (fee) entra no texto da aba Trocar; sem ela, a frase sai sem o número.
 function tabsFor(barter: boolean, fee: number | null): Tab[] {
   const tabs: Tab[] = [
     {

@@ -88,6 +88,7 @@ export function PackagesEditor({
   const next = PACKAGE_TIERS[value.length];
   const floor = Math.max(minPrice, MIN_PACKAGE_PRICE);
 
+  // Muda só os campos passados do pacote na posição i e entrega a lista nova ao formulário pai.
   function set(i: number, patch: Partial<PackageDraft>): void {
     onChange(value.map((d, k) => (k === i ? { ...d, ...patch } : d)));
   }
@@ -139,6 +140,8 @@ export function PackagesEditor({
   );
 }
 
+// Os campos de um nível (Básico, Padrão ou Premium): nome, descrição, preço, prazo, revisões e
+// itens. Cada mudança sobe pelo onChange; o botão "Remover o pacote" só aparece no último nível.
 function PackageFields({
   draft: d,
   minPrice,
@@ -255,6 +258,8 @@ function FeaturesInput({
   const [error, setError] = useState<string | null>(null);
   const [announce, setAnnounce] = useState('');
 
+  // Enter ou "Adicionar": normaliza o texto, confere com featureProblem (tamanho, repetido, limite)
+  // e, se passar, põe o item na lista, avisa o leitor de tela e limpa o campo.
   function add(): void {
     const feature = normalizeFeature(text);
     if (!feature) return;
@@ -269,6 +274,7 @@ function FeaturesInput({
     setError(null);
   }
 
+  // Clique no "×" do item: tira o item da lista, avisa o leitor de tela e devolve o foco ao campo.
   function remove(feature: string): void {
     onChange(value.filter((f) => f !== feature));
     setAnnounce(`Item removido do ${tierLabel}: ${feature}`);
@@ -276,6 +282,7 @@ function FeaturesInput({
     inputRef.current?.focus();
   }
 
+  // Tecla no campo de item: só o Enter importa, e ele chama add().
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>): void {
     if (e.key === 'Enter') {
       e.preventDefault(); // Enter acrescenta o item, não envia o formulário

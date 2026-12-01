@@ -30,6 +30,8 @@ export function CancelModal({
     terms.allowed && terms.unit === 'BRL' && terms.stage !== 'proposal' && terms.stage !== 'barter';
   const client = terms.by === 'client';
 
+  // Clique no botão de confirmar: chama POST /contracts/:id/cancel (useCancelContract) com o
+  // reembolso visto no modal e mostra um aviso com o que voltou para a carteira.
   async function confirm(): Promise<void> {
     if (!terms) return;
     try {

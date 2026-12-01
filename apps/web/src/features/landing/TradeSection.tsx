@@ -19,6 +19,8 @@ export function quoteSummary(quote: TornaQuote | null, fee: number | null): stri
   return `Torna de ${money(quote.torna)}: ${who}. ${rest}`;
 }
 
+// Campo de valor em reais da calculadora. Guarda o texto como foi digitado; se não vira número
+// (parseMoney devolve null), marca o campo inválido e mostra o exemplo de formato.
 function MoneyField({
   label,
   hint,
@@ -124,11 +126,13 @@ export function TornaCalculator({ fee }: { fee: number | null }) {
   const titleId = useId();
   const [offered, setOffered] = useState(String(TRADE_EXAMPLE.offered));
   const [requested, setRequested] = useState(String(TRADE_EXAMPLE.requested));
+  // Converte os dois textos em número e calcula a torna; faltando um valor, quote fica null.
   const a = parseMoney(offered);
   const b = parseMoney(requested);
   const quote = a !== null && b !== null ? tornaQuote(a, b, fee) : null;
   const summary = quoteSummary(quote, fee);
   const [announced, setAnnounced] = useState(summary);
+  // Só troca a frase anunciada 600 ms depois da última mudança; nova tecla cancela o timer.
   useEffect(() => {
     const t = window.setTimeout(() => setAnnounced(summary), ANNOUNCE_DELAY_MS);
     return () => window.clearTimeout(t);

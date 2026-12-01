@@ -10,6 +10,8 @@ export function ModerationButtons({ ulid }: { ulid: string }) {
   const toast = useToast();
   const moderate = useModerateUser();
 
+  // Clique num botão: pede confirmação e faz POST /api/admin/users/:ulid/suspend, /ban ou
+  // /reactivate (useModerateUser). Mostra aviso de sucesso ou o erro da API.
   async function run(action: keyof typeof LABEL): Promise<void> {
     if (!window.confirm(`${LABEL[action]} este usuário?`)) return;
     try {

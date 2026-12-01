@@ -49,6 +49,8 @@ export function FreelancerView() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const myId = user?.id ?? -1;
+  // Dados da tela: perfil público (GET /profiles/freelancer/:ulid), serviços do dono, avaliações
+  // e favoritos. O botão Favoritar usa useToggleFavorite (POST ou DELETE /favorites).
   const profile = usePublicFreelancer(ulid);
   usePageTitle(profile.data?.fullName ?? 'Freelancer');
   const userId = profile.data?.userId;
@@ -68,6 +70,7 @@ export function FreelancerView() {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const openWorkId = Number(searchParams.get('trabalho')) || null;
+  // Copia os parâmetros atuais da URL e põe (ou tira, com null) o ?trabalho=ID.
   const withWork = (id: number | null): URLSearchParams => {
     const next = new URLSearchParams(searchParams);
     if (id === null) next.delete('trabalho');
@@ -77,8 +80,11 @@ export function FreelancerView() {
   // Abrir pela página empilha o histórico: o "voltar" do celular fecha a galeria.
   const openWork = (id: number): void =>
     setSearchParams(withWork(id), { state: { gallery: true } });
+  // Troca de trabalho dentro da galeria aberta: substitui a URL, sem empilhar histórico.
   const showWork = (id: number): void =>
     setSearchParams(withWork(id), { replace: true, state: location.state });
+  // Fecha a galeria: se foi aberta pela página, volta no histórico; se veio por link direto,
+  // só tira o ?trabalho da URL.
   const closeWork = (): void => {
     if ((location.state as { gallery?: boolean } | null)?.gallery) navigate(-1);
     else setSearchParams(withWork(null), { replace: true });

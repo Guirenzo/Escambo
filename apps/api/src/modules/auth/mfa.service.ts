@@ -34,6 +34,7 @@ import { generateTotpSecret, otpauthUrl } from './totp';
  * no authService.
  */
 
+// Busca a conta pelo id; se não existe, 404 'user_not_found'. Devolve a linha de users.
 async function accountOf(userId: number): Promise<UserRow> {
   const user = await authRepository.findById(userId);
   if (!user) throw new HttpError(404, 'Usuário não encontrado', 'user_not_found');
@@ -46,6 +47,8 @@ async function assertPassword(user: UserRow, password: string): Promise<void> {
   if (!ok) throw new HttpError(400, 'Senha atual incorreta', 'wrong_password');
 }
 
+// A linha da 2FA ATIVA da conta. Sem 2FA ativa, 409 'mfa_not_enabled'. Usada no desativar e no
+// trocar os códigos de recuperação.
 async function enabledRow(userId: number): Promise<MfaRow> {
   const row = enabledMfa(await mfaRepository.findByUser(userId, clock.now()));
   if (!row) {
@@ -58,6 +61,7 @@ async function enabledRow(userId: number): Promise<MfaRow> {
   return row;
 }
 
+// Erro 503 'mfa_unavailable': o servidor está sem a chave de cifragem do segredo.
 const unavailable = (): HttpError =>
   new HttpError(
     503,
@@ -65,6 +69,7 @@ const unavailable = (): HttpError =>
     'mfa_unavailable',
   );
 
+// Erro 409 'mfa_already_enabled': a 2FA já está ativa (ou outra requisição ativou no meio).
 const alreadyEnabled = (): HttpError =>
   new HttpError(
     409,
@@ -72,6 +77,8 @@ const alreadyEnabled = (): HttpError =>
     'mfa_already_enabled',
   );
 
+// Grava uma ação da 2FA na auditoria (ativou, desativou, trocou códigos), com IP e navegador.
+// Não espera a gravação terminar (void).
 function audit(userId: number, action: string, newValue: unknown, ctx: RequestContext): void {
   void auditService.log({
     userId,

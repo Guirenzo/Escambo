@@ -19,15 +19,19 @@ export interface WebhookReceipt {
   body: unknown;
 }
 
+// Formata o valor em reais para o texto do aviso (ex.: "R$ 50,00").
 const brl = (v: number): string =>
   v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
+// true se a cobrança ainda está pendente mas a data de validade (expires_at) já passou.
 function isExpired(row: PaymentRow): boolean {
   return (
     row.status === 'pending' && !!row.expires_at && new Date(row.expires_at).getTime() < Date.now()
   );
 }
 
+// Converte a linha de payments no Deposit da API: status (vencida aparece cancelada), forma de
+// pagamento, código PIX e link do checkout (só enquanto pendente) e se dá para simular.
 export function toDeposit(row: PaymentRow): Deposit {
   const raw = row.gateway_response;
   const response =
@@ -36,6 +40,7 @@ export function toDeposit(row: PaymentRow): Deposit {
   const status: DepositStatus = isExpired(row) ? 'cancelled' : (row.status as DepositStatus);
   const pending = status === 'pending';
   const simulated = row.gateway === SIMULATED_GATEWAY;
+  // Só aceita texto não vazio da resposta do gateway; o resto vira null.
   const text = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
   return {
     id: row.id,
@@ -58,6 +63,7 @@ export function toDeposit(row: PaymentRow): Deposit {
   };
 }
 
+// Lê o depósito (kind topup) e confere o dono: não existe, 404; é de outra pessoa, 403.
 async function loadOwned(id: number, userId: number): Promise<PaymentRow> {
   const row = await paymentsRepository.findById(id);
   if (!row || row.kind !== 'topup')
@@ -66,6 +72,7 @@ async function loadOwned(id: number, userId: number): Promise<PaymentRow> {
   return row;
 }
 
+// Avisa quem depositou que o depósito foi confirmado. Não espera o envio (void).
 function notifyPaid(row: PaymentRow): void {
   void notificationsService.notify(row.payer_id, {
     type: 'deposit_confirmed',
@@ -105,10 +112,12 @@ export const paymentsService = {
     return toDeposit((await paymentsRepository.findById(id))!);
   },
 
+  // Detalhe de um depósito do próprio usuário (404/403 pelo loadOwned).
   async getDeposit(id: number, userId: number): Promise<Deposit> {
     return toDeposit(await loadOwned(id, userId));
   },
 
+  // Lista paginada dos depósitos do usuário (page começa em 1).
   async listDeposits(userId: number, page: number, limit: number): Promise<Paginated<Deposit>> {
     const rows = await paymentsRepository.listTopupsForUser(userId, limit, (page - 1) * limit);
     return { items: rows.map(toDeposit), page, limit };
@@ -172,6 +181,7 @@ export const paymentsService = {
     mpPaymentId: string,
     receipt: WebhookReceipt,
   ): Promise<{ outcome: MercadoPagoOutcome; depositId: number | null }> {
+    // 1. Consulta o pagamento na API do Mercado Pago (404 fica no histórico como not_found).
     let mp: Awaited<ReturnType<typeof getPayment>>;
     try {
       mp = await getPayment(mpPaymentId);
@@ -191,12 +201,14 @@ export const paymentsService = {
       });
       return { outcome: 'not_found', depositId: null };
     }
+    // 2. Acha o nosso depósito pelo external_reference do pagamento.
     const payload = sanitizeGatewayPayload({ notice: receipt.body, payment: mp.raw });
     const notice = { source: 'webhook' as const, event: receipt.event, payload };
     const found = mp.externalReference
       ? await paymentsRepository.findByGatewayId(mp.externalReference)
       : undefined;
     const row = found?.gateway === MERCADOPAGO_GATEWAY ? found : undefined;
+    // Grava o aviso no histórico de eventos com o desfecho dado.
     const record = (outcome: 'ignored' | 'not_found' | 'invalid') =>
       paymentsRepository.recordEvent({
         ...notice,
@@ -210,6 +222,7 @@ export const paymentsService = {
       await record('not_found');
       return { outcome: 'not_found', depositId: null };
     }
+    // 3. Confere moeda e valor em centavos; diferente, não credita (mismatch).
     const cents = (v: number): number => Math.round(v * 100);
     if (
       mp.currency !== 'BRL' ||
@@ -224,6 +237,7 @@ export const paymentsService = {
       await record('invalid');
       return { outcome: 'mismatch', depositId: row.id };
     }
+    // 4. Só aprovado liquida: credita a carteira e avisa quem depositou.
     if (mp.status !== 'approved') {
       await record('ignored');
       return { outcome: 'ignored', depositId: row.id };
@@ -245,6 +259,7 @@ export const paymentsService = {
    * no histórico como `invalid`, ligado à cobrança quando o id dela veio e existe.
    */
   async recordInvalidWebhook(body: unknown): Promise<void> {
+    // Corpo que não é objeto vira {} para ler os campos sem quebrar.
     const fields = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
     const gatewayPaymentId = shortText(fields.gatewayPaymentId, 100);
     const row = gatewayPaymentId

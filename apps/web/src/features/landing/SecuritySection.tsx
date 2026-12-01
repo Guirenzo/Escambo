@@ -17,6 +17,8 @@ interface Row {
   stamp: 'Sempre' | 'Opcional';
 }
 
+// Monta as quatro linhas da ficha. Só a do cartão muda: com mercadoPago, fala do Checkout do
+// Mercado Pago; sem ele, do depósito por PIX.
 function rows(mercadoPago: boolean): Row[] {
   return [
     {
@@ -48,6 +50,8 @@ function rows(mercadoPago: boolean): Row[] {
   ];
 }
 
+// Seção "Sua conta e o seu dinheiro, trancados" (#seguranca) da página pública: texto à esquerda
+// e a ficha com as linhas de rows(), cada uma com o carimbo Sempre ou Opcional.
 export function SecuritySection({ mercadoPago }: { mercadoPago: boolean }) {
   return (
     <section className="lp-band lp-sec" id="seguranca" aria-labelledby="lp-sec-title">

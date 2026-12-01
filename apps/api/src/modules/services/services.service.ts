@@ -51,6 +51,8 @@ function requestedModality(input: {
   return input.isRemote ? 'remote' : 'onsite';
 }
 
+// Converte a linha do banco no Service da API (camelCase), com tags, pacotes e modalidade.
+// Distância, destaque e dados do prestador só entram quando a consulta trouxe essas colunas.
 function toService(row: ServiceRow, tags: string[] = [], packages: ServicePackage[] = []): Service {
   return {
     id: row.id,
@@ -112,6 +114,7 @@ async function assertMinPrice(priceType: string, price: number | null | undefine
   }
 }
 
+// Valor em reais para a mensagem de erro: 10 vira "R$ 10,00".
 const brl = (value: number): string => `R$ ${value.toFixed(2).replace('.', ',')}`;
 
 /**
@@ -217,6 +220,8 @@ async function countView(row: ServiceRow, viewer: Viewer): Promise<void> {
 }
 
 export const servicesService = {
+  // Cria o serviço (POST /api/services): confere pacotes, preço mínimo e categoria, grava com tags
+  // e pacotes e devolve o serviço criado. Sem modality nem isRemote no corpo, fica presencial.
   async create(ownerId: number, input: CreateServiceInput): Promise<Service> {
     const packages = input.packages ?? [];
     // RF-086: com pacotes, preço fixo, e o preço e o prazo do anúncio são os do Básico.
@@ -248,6 +253,8 @@ export const servicesService = {
     return serviceWithTags(row);
   },
 
+  // Busca pública (GET /api/services): período sem dia é 422. Passa os filtros ao repository,
+  // junta tags e pacotes da página e devolve { items, page, limit }.
   async list(input: ListServicesInput): Promise<Paginated<Service>> {
     if (input.period && input.day === undefined) {
       throw new HttpError(422, 'Escolha o dia para filtrar por período', 'period_requires_day');
@@ -297,12 +304,16 @@ export const servicesService = {
     return serviceWithTags(row);
   },
 
+  // Edita o serviço (PATCH /api/services/:id): só o dono (senão 403). Confere pacotes, preço e
+  // categoria como ficam depois da edição, grava só os campos enviados e devolve o serviço.
   async update(id: number, ownerId: number, input: UpdateServiceInput): Promise<Service> {
+    // 1. O serviço existe e é de quem pede.
     const row = await servicesRepository.findById(id);
     if (!row) throw new HttpError(404, 'Serviço não encontrado', 'service_not_found');
     if (row.user_id !== ownerId) {
       throw new HttpError(403, 'Você não é o dono deste serviço', 'forbidden');
     }
+    // 2. Regras de preço, pacotes e categoria.
     // RN-016 vale para o serviço como fica depois da edição: price null é tirar o preço.
     const priceType = input.priceType ?? row.price_type;
     // RF-086: os pacotes como ficam depois da edição. Sem `packages` no corpo, ficam os de agora.
@@ -332,6 +343,7 @@ export const servicesService = {
       await assertCategory(input.categoryId);
     }
 
+    // 3. Monta as colunas a gravar e salva.
     // Mapeamento fixo input -> colunas (nunca chaves cruas do usuário).
     const fields: Record<string, unknown> = {};
     if (input.categoryId !== undefined) fields.category_id = input.categoryId;
@@ -360,6 +372,8 @@ export const servicesService = {
     return serviceWithTags(updated!);
   },
 
+  // Remove o serviço (DELETE /api/services/:id): 404 se não existe, 403 se não é o dono.
+  // É exclusão lógica (softDelete), não apaga a linha.
   async remove(id: number, ownerId: number): Promise<void> {
     const row = await servicesRepository.findById(id);
     if (!row) throw new HttpError(404, 'Serviço não encontrado', 'service_not_found');

@@ -47,6 +47,7 @@ const DELETION_COLS = `d.id, d.user_id, d.reason, d.status, d.admin_note, d.proc
 const EXPORT_COLS = `id, user_id, status, file_url, expires_at, processed_at, created_at`;
 
 export const lgpdRepository = {
+  /** Insere um consentimento em lgpd_consents, com IP e navegador de quem aceitou. */
   async recordConsent(d: {
     userId: number;
     type: string;
@@ -62,6 +63,7 @@ export const lgpdRepository = {
     );
   },
 
+  /** Consentimentos do usuário, do mais novo para o mais antigo. */
   async listConsents(userId: number): Promise<ConsentRow[]> {
     const [rows] = await pool.query<ConsentRow[]>(
       `SELECT type, version, accepted, created_at FROM lgpd_consents
@@ -100,6 +102,7 @@ export const lgpdRepository = {
     return rows[0];
   },
 
+  /** Busca um pedido de exclusão pelo id; undefined se não existe. */
   async findDeletion(id: number): Promise<DeletionRow | undefined> {
     const [rows] = await pool.query<DeletionRow[]>(
       `SELECT ${DELETION_COLS} FROM data_deletion_requests d WHERE d.id = :id LIMIT 1`,
@@ -108,6 +111,7 @@ export const lgpdRepository = {
     return rows[0];
   },
 
+  /** Cria o pedido de exclusão (o banco põe status 'pending') e devolve o id novo. */
   async createDeletion(
     userId: number,
     reason: string | null,
@@ -120,6 +124,7 @@ export const lgpdRepository = {
     return res.insertId;
   },
 
+  /** Pedidos de exclusão do usuário, do mais novo para o mais antigo. */
   async listDeletions(userId: number): Promise<DeletionRow[]> {
     const [rows] = await pool.query<DeletionRow[]>(
       `SELECT ${DELETION_COLS} FROM data_deletion_requests d
@@ -151,6 +156,10 @@ export const lgpdRepository = {
     };
   },
 
+  /**
+   * Fila do admin: pedidos nos status pedidos, com e-mail e nome do titular, contratações abertas e
+   * saldo da carteira. Mais antigos primeiro, até `limit`.
+   */
   async listDeletionsForAdmin(statuses: string[], limit: number): Promise<AdminDeletionRow[]> {
     if (statuses.length === 0) return [];
     const [rows] = await pool.query<AdminDeletionRow[]>(
@@ -175,6 +184,10 @@ export const lgpdRepository = {
     return rows;
   },
 
+  /**
+   * Marca o pedido como recusado, com a nota do admin. Só muda pedido pendente ou em análise;
+   * devolve false se ele já tinha sido processado.
+   */
   async rejectDeletion(id: number, adminId: number, note: string | null): Promise<boolean> {
     const [res] = await pool.query<ResultSetHeader>(
       `UPDATE data_deletion_requests
@@ -348,6 +361,7 @@ export const lgpdRepository = {
 
   // ---------- exportação ----------
 
+  /** Cria o pedido de exportação (o banco põe status 'pending') e devolve o id novo. */
   async createExport(userId: number): Promise<number> {
     const [res] = await pool.query<ResultSetHeader>(
       `INSERT INTO data_export_requests (user_id) VALUES (:userId)`,
@@ -356,6 +370,7 @@ export const lgpdRepository = {
     return res.insertId;
   },
 
+  /** Busca um pedido de exportação pelo id; undefined se não existe. */
   async findExport(id: number): Promise<ExportRow | undefined> {
     const [rows] = await pool.query<ExportRow[]>(
       `SELECT ${EXPORT_COLS} FROM data_export_requests WHERE id = :id LIMIT 1`,
@@ -364,6 +379,7 @@ export const lgpdRepository = {
     return rows[0];
   },
 
+  /** Pedidos de exportação do usuário, do mais novo para o mais antigo. */
   async listExports(userId: number): Promise<ExportRow[]> {
     const [rows] = await pool.query<ExportRow[]>(
       `SELECT ${EXPORT_COLS} FROM data_export_requests
@@ -373,6 +389,7 @@ export const lgpdRepository = {
     return rows;
   },
 
+  /** Arquivo gravado: status 'ready', com o nome do arquivo e a data de validade. */
   async markExportReady(id: number, fileUrl: string, expiresAt: Date): Promise<void> {
     await pool.query<ResultSetHeader>(
       `UPDATE data_export_requests
@@ -382,6 +399,7 @@ export const lgpdRepository = {
     );
   },
 
+  /** A geração da cópia deu erro: status 'failed'. */
   async markExportFailed(id: number): Promise<void> {
     await pool.query<ResultSetHeader>(
       `UPDATE data_export_requests SET status = 'failed', processed_at = NOW() WHERE id = :id`,
@@ -389,6 +407,7 @@ export const lgpdRepository = {
     );
   },
 
+  /** Marca como baixada: só muda de 'ready' para 'downloaded' (outro status fica igual). */
   async markExportDownloaded(id: number): Promise<void> {
     await pool.query<ResultSetHeader>(
       `UPDATE data_export_requests SET status = 'downloaded' WHERE id = :id AND status = 'ready'`,
@@ -416,6 +435,7 @@ export const lgpdRepository = {
     return rows;
   },
 
+  /** Arquivo apagado: status 'expired' e file_url limpo. */
   async markExportExpired(id: number): Promise<void> {
     await pool.query<ResultSetHeader>(
       `UPDATE data_export_requests SET status = 'expired', file_url = NULL WHERE id = :id`,

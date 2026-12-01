@@ -13,6 +13,7 @@ export const AUTH_PROVIDERS_KEY = ['authProviders'] as const;
 export function useGoogleEnabled(): boolean {
   const providers = useQuery({
     queryKey: AUTH_PROVIDERS_KEY,
+    // GET /api/auth/providers; não repete se falhar e não busca de novo (staleTime infinito).
     queryFn: () => api.authProviders(),
     staleTime: Infinity,
     retry: false,

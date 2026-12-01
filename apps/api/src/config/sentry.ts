@@ -32,6 +32,8 @@ export function scrubEvent(event: ErrorEvent, hint: EventHint): ErrorEvent {
   return event;
 }
 
+// Chamada no começo do main() do server.ts. Sem SENTRY_DSN (ou se já iniciou), não faz nada.
+// Senão, carrega o @sentry/node e inicia sem coletar dados da pessoa, com o scrubEvent no envio.
 export async function initSentry(): Promise<void> {
   if (!env.SENTRY_DSN || sentry) return;
   const mod = await import('@sentry/node');
@@ -55,6 +57,8 @@ export async function initSentry(): Promise<void> {
   sentry = mod;
 }
 
+// Manda o erro ao Sentry se ele estiver ligado; senão não faz nada. Usada, por exemplo, no
+// errorHandler (500), no scheduler dos jobs e no server.ts.
 export function captureError(err: unknown): void {
   sentry?.captureException(err);
 }

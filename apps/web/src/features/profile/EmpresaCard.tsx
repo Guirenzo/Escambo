@@ -36,6 +36,8 @@ export function EmpresaCard({ company }: { company: CompanyProfile | null }) {
   const [error, setError] = useState<string | null>(null);
   const cnpjRef = useRef<HTMLInputElement>(null);
 
+  // Clique em "Salvar empresa": confere o CNPJ aqui e chama PUT /profiles/company
+  // (usePutCompanyProfile); campos opcionais vazios vão como null.
   async function save(e: FormEvent): Promise<void> {
     e.preventDefault();
     setError(null);

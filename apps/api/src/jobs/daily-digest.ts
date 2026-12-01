@@ -27,6 +27,8 @@ export const hourInBrt = (now: Date): number => hourIn(DEFAULT_TIMEZONE, now);
 /** Começo do dia de hoje em Brasília, como instante UTC. */
 export const startOfTodayBrt = (now: Date): Date => startOfTodayIn(DEFAULT_TIMEZONE, now);
 
+// Job do resumo diário (scheduler). Com o e-mail desligado, devolve skipped 'mail_off'. Senão,
+// em cada fuso busca quem está na hora e envia o resumo; devolve os ids em sent, empty e failed.
 export async function runDailyDigest(now: Date = new Date()): Promise<DailyDigestResult> {
   const result: DailyDigestResult = { skipped: null, sent: [], empty: [], failed: [] };
   if (!mailService.enabled()) return { ...result, skipped: 'mail_off' };

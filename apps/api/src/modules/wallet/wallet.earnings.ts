@@ -60,6 +60,7 @@ export const earningsQuerySchema = z.object({
 });
 export type EarningsQuery = z.infer<typeof earningsQuerySchema>;
 
+// Número com dois dígitos (ex.: 3 vira "03"), para montar datas AAAA-MM-DD.
 const two = (n: number): string => String(n).padStart(2, '0');
 
 /** A segunda-feira da semana do dia (calendário puro). */
@@ -83,6 +84,7 @@ function firstOfMonthShift(dayStr: string, n: number): string {
   return `${at.getUTCFullYear()}-${two(at.getUTCMonth() + 1)}-01`;
 }
 
+// O período seguinte do gráfico: o dia seguinte, a segunda da semana seguinte ou o mês seguinte.
 function nextBucket(key: string, granularity: EarningsGranularity): string {
   if (granularity === 'day') return addDaysToDay(key, 1);
   if (granularity === 'week') return addDaysToDay(key, 7);
@@ -152,6 +154,7 @@ export interface EarningEntry {
   createdAt: Date;
 }
 
+// Reais para centavos inteiros e de volta: as somas são feitas em centavos.
 const cents = (v: number): number => Math.round(v * 100);
 const reais = (c: number): number => c / 100;
 
@@ -166,12 +169,14 @@ export function summarizeEarnings(
   granularity: EarningsGranularity,
   keys: readonly string[],
 ): Pick<WalletEarnings, 'series' | 'totals'> {
+  // 1. Um acumulador zerado para cada período do gráfico.
   const acc = new Map<string, { cents: number; contracts: Set<string>; barters: number }>(
     keys.map((k) => [k, { cents: 0, contracts: new Set(), barters: 0 }]),
   );
   const allContracts = new Set<string>();
   let total = 0;
   let barters = 0;
+  // 2. Soma cada ganho no seu período; conta trocas e contratações (por id) à parte.
   for (const e of entries) {
     const b = acc.get(bucketOf(dayIn(zone, e.createdAt), granularity));
     if (!b) continue; // fora do período pedido: a consulta já filtra, isto é só a guarda
@@ -187,6 +192,7 @@ export function summarizeEarnings(
       allContracts.add(key);
     }
   }
+  // 3. Monta a série do gráfico e os totais (ticket médio = total / pagamentos).
   const series: EarningsBucket[] = keys.map((bucket) => {
     const b = acc.get(bucket)!;
     return { bucket, amount: reais(b.cents), contracts: b.contracts.size, barters: b.barters };

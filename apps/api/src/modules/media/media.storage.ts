@@ -28,7 +28,9 @@ import { mediaRepository } from './media.repository';
 export const MEDIA_MAX_BYTES = 5 * 1024 * 1024;
 export const MEDIA_ORPHAN_GRACE_MS = 24 * 3_600_000;
 
+// Pasta absoluta das imagens públicas: DATA_DIR/media.
 export const mediaDir = (): string => path.resolve(env.DATA_DIR, 'media');
+// Pasta absoluta da quarentena (nunca servida em público): DATA_DIR/quarantine.
 export const quarantineDir = (): string => path.resolve(env.DATA_DIR, 'quarantine');
 
 /** Caminho absoluto de uma chave, ou null se ela tentar sair da pasta de mídia. */
@@ -62,6 +64,7 @@ export async function readMediaFile(key: string): Promise<Buffer | null> {
   return readFile(abs).catch(() => null);
 }
 
+// Apaga as miniaturas da imagem em todas as larguras de MEDIA_WIDTHS (a que não existe é ignorada).
 async function removeVariants(key: string): Promise<void> {
   for (const width of MEDIA_WIDTHS) {
     const variant = mediaFilePath(mediaVariantKey(key, width));
@@ -133,6 +136,7 @@ export async function deleteQuarantined(name: string): Promise<boolean> {
   return true;
 }
 
+// Diz se o arquivo existe no disco (true/false, sem lançar erro).
 const exists = (abs: string): Promise<boolean> =>
   stat(abs).then(
     () => true,
@@ -200,6 +204,7 @@ interface MediaFile {
   variant: boolean;
 }
 
+// Todos os arquivos da pasta de mídia, com tamanho, data e identidade (vazio sem a pasta).
 async function listMediaFiles(): Promise<MediaFile[]> {
   const root = mediaDir();
   let entries: import('node:fs').Dirent[];
@@ -264,6 +269,7 @@ export async function removeMediaOrphans(now: Date = new Date()): Promise<number
   const files = await listMediaFiles();
   if (files.length === 0) return 0;
   const referenced = await referencedIds();
+  // O arquivo tem mais de MEDIA_ORPHAN_GRACE_MS (um dia) desde a última modificação.
   const expired = (f: MediaFile): boolean => now.getTime() - f.mtimeMs >= MEDIA_ORPHAN_GRACE_MS;
   const groups = new Map<string, MediaFile[]>();
   for (const f of files) {

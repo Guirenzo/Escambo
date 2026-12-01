@@ -26,6 +26,7 @@ export function buildTree(rows: CategoryRow[]): Category[] {
 }
 
 export const categoriesService = {
+  // Busca as categorias ativas e devolve a árvore (usada pelo GET /api/categories).
   async getTree(): Promise<Category[]> {
     return buildTree(await categoriesRepository.listActive());
   },

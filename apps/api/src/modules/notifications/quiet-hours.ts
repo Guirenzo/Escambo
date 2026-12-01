@@ -13,6 +13,7 @@ export interface QuietWindow {
   end: number;
 }
 
+// O valor é uma hora válida: número inteiro de 0 a 23?
 const isHour = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 23;
 

@@ -38,6 +38,7 @@ export const MAX_PACKAGE_PRICE = 99_999_999.99;
 /** Contratação mínima (RN-027): nenhum pacote custa menos, mesmo com o mínimo do painel abaixo. */
 export const MIN_CONTRACT_PRICE = 10;
 
+// Posição do nível na ordem Básico, Padrão, Premium (0, 1, 2), para ordenar os pacotes.
 const tierOrder = (tier: PackageTier): number => PACKAGE_TIERS.indexOf(tier);
 
 /** Chave de comparação dos itens: sem caixa e sem espaço sobrando ("Logo  vetorial" = "logo vetorial"). */

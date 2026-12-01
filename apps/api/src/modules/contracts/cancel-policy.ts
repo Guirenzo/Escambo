@@ -67,8 +67,11 @@ export interface CancelInput {
   credits: number;
 }
 
+// Data em texto ISO para o JSON (ou null).
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
 
+// Monta a resposta "não pode cancelar agora": allowed false, valores zerados, o código e a
+// mensagem do motivo e, quando houver, a partir de quando vai poder (availableAt).
 function blocked(
   i: CancelInput,
   code: string,
@@ -90,6 +93,8 @@ function blocked(
   };
 }
 
+// Mensagem de bloqueio pelo status: já entregue, em disputa ou já encerrada. O texto muda
+// conforme quem tenta cancelar (cliente ou freelancer).
 function afterStatusMessage(i: CancelInput): string {
   if (i.status === 'delivered' || i.status === 'revision_requested') {
     return i.by === 'client'
@@ -102,6 +107,7 @@ function afterStatusMessage(i: CancelInput): string {
   return 'Esta contratação já foi encerrada.';
 }
 
+// Mensagem de bloqueio quando há marco entregue esperando resposta ou marco em revisão.
 function milestoneOpenMessage(i: CancelInput): string {
   if (i.by === 'client') {
     return i.deliveredAwaiting > 0
@@ -113,7 +119,12 @@ function milestoneOpenMessage(i: CancelInput): string {
     : 'Há marco em revisão esperando você: entregue de novo ou abra uma disputa antes de desistir.';
 }
 
+// A conta do cancelamento (regras no comentário do topo): recebe a situação da contratação e
+// devolve se pode cancelar, a etapa, o percentual e quanto vai para cliente e freelancer.
+// Chamada pelo quote() do contracts.service (na Sala e no POST de cancelar).
 export function cancelTerms(i: CancelInput): CancelTerms {
+  // Monta a resposta "pode cancelar": calcula os valores pela etapa e pela unidade
+  // (troca: nada; créditos: devolve os créditos; R$: reserva inteira ou cashSettlement).
   const ok = (
     stage: CancelStage,
     pct: number,
@@ -147,22 +158,26 @@ export function cancelTerms(i: CancelInput): CancelTerms {
     };
   };
 
+  // 1. Proposta: o cliente retira com 100%; o freelancer deve usar Recusar.
   if (i.status === 'pending') {
     return i.by === 'freelancer'
       ? blocked(i, 'use_reject', 'Para não aceitar a proposta, use Recusar.')
       : ok('proposal', 100);
   }
+  // 2. Fora de accepted/in_progress, ou com marco entregue/em revisão, não cancela.
   if (i.status !== 'accepted' && i.status !== 'in_progress') {
     return blocked(i, 'invalid_transition', afterStatusMessage(i));
   }
   if (i.deliveredAwaiting > 0 || i.inRevision > 0) {
     return blocked(i, 'milestone_open', milestoneOpenMessage(i));
   }
+  // 3. Troca, créditos, desistência do freelancer e contratação sem prazo têm valor fixo.
   if (i.paymentMode === 'barter') return ok('barter', 0);
   if (i.paymentMode === 'credits') return ok(i.by === 'freelancer' ? 'withdrawal' : 'credits', 100);
   if (i.by === 'freelancer') return ok('withdrawal', 100);
   if (!i.deadlineAt) return ok('no_deadline', 50);
 
+  // 4. Prazo vencido: extensão pendente bloqueia; sem entrega, 100% a partir do aviso de atraso.
   const now = i.now.getTime();
   const deadline = i.deadlineAt.getTime();
   const noticeAt = i.noticeAt ?? overdueNoticeAt(i.deadlineAt, i.freelancerZone);
@@ -184,6 +199,7 @@ export function cancelTerms(i: CancelInput): CancelTerms {
       );
     }
   }
+  // 5. Antes do prazo: menos da metade do tempo entre aceite e prazo devolve 50%; mais, 0%.
   const from = (i.acceptedAt ?? i.createdAt).getTime();
   const fraction = deadline > from ? (now - from) / (deadline - from) : 1;
   return fraction < 0.5

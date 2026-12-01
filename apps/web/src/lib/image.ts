@@ -48,12 +48,14 @@ export function fitWithin(
  */
 export async function prepareImage(file: File, maxSide: number): Promise<Blob> {
   if (file.type === 'image/gif' || typeof createImageBitmap !== 'function') return file;
+  // 1. Abre a foto já na orientação da câmera; se não der, envia o original.
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   } catch {
     return file;
   }
+  // 2. Desenha no canvas já no tamanho reduzido.
   const { width, height } = fitWithin(bitmap.width, bitmap.height, maxSide);
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -65,6 +67,8 @@ export async function prepareImage(file: File, maxSide: number): Promise<Blob> {
   }
   ctx.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
+  // 3. Gera o arquivo: WebP; se o navegador não gerar WebP, JPEG; se nada der, o original.
+  // encode converte o canvas no tipo pedido, com qualidade 0,86.
   const encode = (type: string): Promise<Blob | null> =>
     new Promise((resolve) => canvas.toBlob(resolve, type, 0.86));
   const webp = await encode('image/webp');

@@ -118,9 +118,14 @@ describe('ToastProvider', () => {
 
   it('useToast fora do provider é erro de uso', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // O React (modo dev) também reporta o erro esperado como evento "error" da janela; marcado como
+    // tratado, o jsdom não o imprime no terminal.
+    const handled = (e: ErrorEvent) => e.preventDefault();
+    window.addEventListener('error', handled);
     expect(() => render(<Trigger message="x" kind="info" />)).toThrow(
       'useToast deve ser usado dentro de <ToastProvider>',
     );
+    window.removeEventListener('error', handled);
     spy.mockRestore();
   });
 });

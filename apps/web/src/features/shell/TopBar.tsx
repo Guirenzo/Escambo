@@ -43,6 +43,7 @@ export function TopBar({
     setMenuOpen(false);
   }, [pathname]);
 
+  // Abriu a busca no celular: põe o cursor direto no campo.
   useEffect(() => {
     if (searchOpen) searchInput.current?.focus();
   }, [searchOpen]);
@@ -66,6 +67,8 @@ export function TopBar({
     };
   }, [menuOpen]);
 
+  // Enter na busca global: vai para /servicos?q=<texto> (ou /servicos, se vazio), limpa o campo e
+  // fecha a busca do celular. A tela de Serviços é quem faz a consulta à API.
   function submit(): void {
     const text = q.trim();
     navigate(text ? `/servicos?q=${encodeURIComponent(text)}` : '/servicos');

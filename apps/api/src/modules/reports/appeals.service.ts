@@ -34,8 +34,11 @@ import { isTextTarget } from './reports.schema';
 export const APPEAL_MIN_CHARS = 20;
 const QUARANTINE_BATCH = 500;
 
+// Data em texto ISO, ou null quando não há data.
 const iso = (d: Date | null): string | null => (d ? new Date(d).toISOString() : null);
 
+// Nome do conteúdo removido para a tela e os avisos: foto de perfil, avaliação, mensagem ou
+// imagem do portfólio (com o título do trabalho, se houver).
 export function removalLabel(r: { target_type: string; work_title: string | null }): string {
   switch (r.target_type) {
     case 'avatar':
@@ -49,6 +52,8 @@ export function removalLabel(r: { target_type: string; work_title: string | null
   }
 }
 
+// Lê a lista de lugares de onde a imagem foi tirada (cleared_refs): lista ou JSON em texto.
+// Qualquer outra coisa vira lista vazia.
 function parseRefs(value: unknown): ImageRef[] {
   if (Array.isArray(value)) return value as ImageRef[];
   if (typeof value !== 'string') return [];
@@ -101,6 +106,7 @@ async function requarantine(id: number, key: string): Promise<void> {
   }
 }
 
+// Converte a linha da remoção no que o dono vê, com o prazo e se ainda pode contestar.
 function toRemoval(r: ContentRemovalRow, appealWindowDays: number, now: Date): ContentRemoval {
   const deadline = appealDeadline(r.removed_at, appealWindowDays);
   return {
@@ -135,6 +141,8 @@ export const appealsService = {
     };
   },
 
+  // O dono contesta a remoção (POST /api/moderation/removals/:id/appeal). 404 se não é dele, 409
+  // se já contestou e 410 se o prazo acabou. Devolve a remoção atualizada.
   async appeal(
     ownerId: number,
     id: number,
@@ -162,6 +170,7 @@ export const appealsService = {
     return toRemoval((await contentRemovalsRepository.findById(id))!, appealWindowDays, now);
   },
 
+  // Fila de contestações do admin (pendentes ou decididas, até 200), com as ocorrências do dono.
   async listForAdmin(scope: 'pending' | 'decided'): Promise<AdminAppeal[]> {
     const policy = await strikePolicy();
     const rows = await contentRemovalsRepository.listAppeals(scope, 200);
@@ -198,12 +207,15 @@ export const appealsService = {
     return abs;
   },
 
+  // Decisão do admin sobre a contestação (POST /api/admin/appeals/:id/:decision): manter ou
+  // reverter. Avisa o dono e devolve o que foi restaurado ou apagado.
   async decide(
     adminId: number,
     id: number,
     decision: AppealDecision,
     note: string | null,
   ): Promise<AdminAppealDecisionResult> {
+    // 1. A remoção existe e a contestação espera decisão.
     const row = await contentRemovalsRepository.findById(id);
     if (!row) throw new HttpError(404, 'Remoção não encontrada', 'removal_not_found');
     if (row.status !== 'appealed') {
@@ -211,6 +223,7 @@ export const appealsService = {
     }
     const label = removalLabel(row);
 
+    // 2. Manter: grava a decisão, apaga o arquivo da quarentena e avisa o dono.
     if (decision === 'uphold') {
       if (!(await contentRemovalsRepository.uphold(id, adminId, note))) {
         throw new HttpError(
@@ -238,6 +251,7 @@ export const appealsService = {
       };
     }
 
+    // 3. Reverter texto (avaliação ou mensagem): o conteúdo volta e o dono é avisado.
     if (isTextTarget(row.target_type)) {
       const { decided, restored } = await contentRemovalsRepository.overturnContent({
         id,
@@ -283,6 +297,7 @@ export const appealsService = {
       };
     }
 
+    // 4. Reverter imagem: devolve o arquivo da quarentena, grava a reversão e avisa o dono.
     // O arquivo volta antes: a imagem nunca é recolocada apontando para um arquivo que não existe.
     const url = row.image_url ?? '';
     const key = mediaKeyFromUrl(url);

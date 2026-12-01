@@ -8,6 +8,8 @@ import { useAppealDropout, useMyDropouts } from '../../lib/hooks';
 import { useToast } from '../../lib/toast';
 import { canAppealDropout, dropoutCounts, validDropoutAppeal } from './dropouts';
 
+// Cartão "Desistências" do Perfil: lista as desistências do freelancer (GET /profiles/me/dropouts),
+// mostra quantas contam no perfil e deixa contestar uma pelo modal.
 export function DesistenciasCard() {
   const { user } = useAuth();
   const query = useMyDropouts();
@@ -22,6 +24,7 @@ export function DesistenciasCard() {
       .map((d) => Date.parse(d.countsUntil ?? ''))
       .filter((at) => at > Date.now()),
   );
+  // Quando a próxima desistência sai da janela de 60 dias, redesenha e recarrega a lista.
   useEffect(() => {
     if (!Number.isFinite(nextExpiry)) return undefined;
     const timer = setTimeout(
@@ -35,7 +38,10 @@ export function DesistenciasCard() {
     return () => clearTimeout(timer);
   }, [nextExpiry, query.refetch, now]);
   const current = Math.max(now, Date.now());
+  // Data e hora no fuso do usuário.
   const when = (at: string): string => momentText(at, user?.timezone);
+  // Envio da contestação: se ainda pode contestar e o texto tem 20 a 1000 caracteres, chama
+  // POST /profiles/me/dropouts/:id/appeal (useAppealDropout) e fecha o modal.
   async function send(e: FormEvent): Promise<void> {
     e.preventDefault();
     if (!selected || !canAppealDropout(selected, Date.now()) || !validDropoutAppeal(text)) return;

@@ -19,6 +19,8 @@ export interface CategoryOption {
   label: string;
 }
 
+// Recebe a árvore de categorias e devolve uma lista plana para o <select>. É recursiva: cada nível
+// abaixo ganha mais um "— " no rótulo. `acc` acumula o resultado entre as chamadas.
 export function flattenCategories(
   cats: Category[],
   depth = 0,
@@ -104,12 +106,15 @@ export function ServiceForm({
   // Pacote só existe no preço fixo (ADR 69): trocar o tipo esconde os pacotes sem apagá-los.
   const packed = priceType === 'fixed' && withPackages;
 
+  // Caixa "Oferecer pacotes": liga ou desliga a edição dos pacotes no formulário.
   function togglePackages(on: boolean): void {
     setWithPackages(on);
     // Na primeira vez, o Básico começa com o preço e o prazo que já estavam no formulário.
     if (on && drafts.length === 0) setDrafts([newDraft('basic', { price, deliveryDays })]);
   }
 
+  // Envio do formulário: monta o corpo do serviço e entrega ao onSubmit da tela, que chama a API
+  // (cadastro em ServicosView, edição em MyServices). Este componente não chama a API direto.
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
     await onSubmit({

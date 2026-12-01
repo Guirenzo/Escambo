@@ -228,6 +228,7 @@ export function deadlineView(
     totalMilestones: Number(r.total_milestones ?? 0),
     firstDeliveredAt: r.first_delivered_at ? new Date(r.first_delivered_at) : null,
   };
+  // Monta o resultado: o estado, a hora do aviso e a da disputa, mais os campos fixos de base.
   const view = (state: DeadlineState, noticeAt: Date | null, mediationAt: Date | null) => ({
     state,
     noticeAt,

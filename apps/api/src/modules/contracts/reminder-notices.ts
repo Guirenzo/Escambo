@@ -145,6 +145,7 @@ export function milestoneApprovalReminder(f: {
   milestones: MilestoneDue[];
 }): DeadlineNotice {
   const ms = [...f.milestones].sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime());
+  // Valor em texto: "1 crédito", "N créditos" ou em reais (brl).
   const value = (v: number): string =>
     f.mode === 'credits' ? (v === 1 ? '1 crédito' : `${v} créditos`) : brl(v);
   const credits = f.mode === 'credits';

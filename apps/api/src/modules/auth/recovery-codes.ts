@@ -41,6 +41,8 @@ export function isRecoveryCodeShape(normalized: string): boolean {
   return SHAPE.test(normalized);
 }
 
+// O hash SHA-256 (hex) de um código de recuperação já normalizado, com o id da conta junto no
+// texto. É o que fica gravado no banco e o que se compara na hora de usar.
 export function hashRecoveryCode(userId: number, normalized: string): string {
   return createHash('sha256').update(`escambo:mfa-recovery:${userId}:${normalized}`).digest('hex');
 }
@@ -73,6 +75,7 @@ export function parseStoredRecoveryCodes(raw: unknown): StoredRecoveryCode[] {
   );
 }
 
+// Quantos códigos de recuperação ainda não foram usados (usedAt null). Vai no mfaService.status.
 export function recoveryCodesLeft(codes: StoredRecoveryCode[]): number {
   return codes.filter((c) => c.usedAt === null).length;
 }

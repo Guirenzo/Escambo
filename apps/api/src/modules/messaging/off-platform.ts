@@ -85,5 +85,6 @@ export function parseSignals(value: string | null | undefined): OffPlatformSigna
     .filter((s): s is OffPlatformSignal => Object.hasOwn(OFF_PLATFORM_LABEL, s));
 }
 
+// Lista de sinais → texto da coluna ("pix,phone"); lista vazia vira null.
 export const serializeSignals = (signals: OffPlatformSignal[]): string | null =>
   signals.length > 0 ? signals.join(',') : null;

@@ -28,6 +28,8 @@ export function viewKey(serviceId: number, viewer: Viewer): string {
     : `${serviceId}:ip${viewer.ip ?? '?'}`;
 }
 
+// Cria a janela de visualizações em memória (30 min e 50 mil visitantes por padrão).
+// Devolve shouldCount, size e clear; a API usa uma só (serviceViews).
 export function createViewWindow(
   opts: { windowMs?: number; maxEntries?: number; now?: () => number } = {},
 ) {

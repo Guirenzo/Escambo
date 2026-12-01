@@ -72,9 +72,11 @@ export interface Zoom {
 
 export const NO_ZOOM: Zoom = { scale: 1, x: 0, y: 0 };
 
+// Prende o valor entre min e max.
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
 
+// A imagem está ampliada? (escala acima de 1, com folga para erro de arredondamento).
 export const isZoomed = (zoom: Zoom): boolean => zoom.scale > ZOOM_MIN + 0.001;
 
 /** Tamanho da imagem desenhada com object-fit: contain dentro da moldura. */

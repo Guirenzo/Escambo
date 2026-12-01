@@ -14,6 +14,8 @@ import type { AuthPayload } from './authenticate';
 const OPEN_PATHS = [/^\/health(\/|$)/, /^\/auth\//, /^\/settings\/public$/, /^\/admin(\/|$)/];
 export const RETRY_AFTER_SECONDS = 120;
 
+// Lê o token Bearer do cabeçalho Authorization e confere a assinatura com o JWT_SECRET.
+// Devolve true só se o token é válido e o papel é admin; sem token ou token inválido, false.
 function isAdmin(req: Request): boolean {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) return false;
@@ -30,6 +32,9 @@ const brasiliaTime = new Intl.DateTimeFormat('pt-BR', {
   minute: '2-digit',
 });
 
+// Middleware de manutenção, ligado no app.ts depois do rate limit e antes do router de /api.
+// Manutenção desligada, rota aberta ou admin: segue com next(). Senão, passa um HttpError 503
+// 'maintenance' ao errorHandler, com Retry-After e, se houver previsão, a hora da volta.
 export const maintenanceGate: RequestHandler = (req, res, next) => {
   settingsService
     .maintenanceMode()

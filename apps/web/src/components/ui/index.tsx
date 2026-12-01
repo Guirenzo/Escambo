@@ -141,6 +141,8 @@ export function Stat({
   );
 }
 
+// Campo de formulário: o rótulo e o controle (input, select) dentro do mesmo <label>, então
+// clicar no texto foca o campo.
 export function Field({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
     <label>
@@ -150,13 +152,16 @@ export function Field({ label, children }: { label: ReactNode; children: ReactNo
   );
 }
 
+// <input> e <select> do kit: repassam todas as props; o visual vem do styles.css.
 export const Input = (props: InputHTMLAttributes<HTMLInputElement>) => <input {...props} />;
 export const Select = (props: SelectHTMLAttributes<HTMLSelectElement>) => <select {...props} />;
 
+// Etiqueta de status (ex.: de um contrato); a cor vem da classe `status-<status>` no CSS.
 export function Pill({ status, children }: { status?: string; children: ReactNode }) {
   return <span className={status ? `pill status-${status}` : 'pill'}>{children}</span>;
 }
 
+// Selo pequeno de ranking ou de nível; `kind` escolhe o estilo (rank é o padrão).
 export function Chip({
   kind = 'rank',
   children,
@@ -289,6 +294,8 @@ export function EmptyState({
   );
 }
 
+// Estado de erro: a mensagem do erro (ou "Não foi possível carregar.") e, se a tela passar
+// `onRetry`, o botão "Tentar de novo".
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const message = errorMessage(error, 'Não foi possível carregar.');
   return (
@@ -413,13 +420,16 @@ export function useDialogFocus(dialogRef: RefObject<HTMLElement>, onClose: () =>
       : null,
   );
   const closeRef = useRef(onClose);
+  // Guarda sempre o onClose mais novo, sem precisar refazer o efeito de baixo a cada render.
   useEffect(() => {
     closeRef.current = onClose;
   });
+  // Ao abrir: foco no diálogo e escuta do teclado. Ao fechar: devolve o foco a quem abriu.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return undefined;
     if (!dialog.contains(document.activeElement)) dialog.focus();
+    // Esc fecha. Tab e Shift+Tab dão a volta: do último campo para o primeiro e vice-versa.
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         e.preventDefault();

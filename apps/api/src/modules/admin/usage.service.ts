@@ -34,6 +34,7 @@ const GRANULARITY: Record<SnapshotType, FinanceGranularity> = {
   monthly: 'month',
 };
 
+// Totais de uso todos zerados: ponto de partida de um balde sem movimento e da soma.
 const zero = (): UsageTotals => ({
   newUsers: 0,
   newContracts: 0,
@@ -41,8 +42,10 @@ const zero = (): UsageTotals => ({
   cancelledContracts: 0,
   activeUsers: 0,
 });
+// Arredonda um valor em reais para duas casas (centavos).
 const money = (v: number): number => Math.round(v * 100) / 100;
 
+// Converte uma linha de snapshot do banco (snake_case) nos totais da API (camelCase, número).
 const fromSnapshot = (s: SnapshotRow): UsageTotals => ({
   newUsers: Number(s.new_users),
   newContracts: Number(s.new_contracts),
@@ -86,6 +89,7 @@ export const usageService = {
    * período inteiro, sempre calculado agora (não é a soma dos baldes).
    */
   async report(q: UsageQuery): Promise<AdminUsageReport> {
+    // 1. Valida o período, lista os baldes e busca os snapshots e o total de ativos em paralelo
     const { from, to, fromUtc, toUtc } = resolvePeriod(q);
     const buckets = bucketsIn(from, to, q.granularity);
     const [snaps, activeTotal] = await Promise.all([
@@ -96,6 +100,7 @@ export const usageService = {
       ),
       usageRepository.activeTotal(fromUtc, toUtc),
     ]);
+    // 2. Separa os baldes que não têm snapshot utilizável (ou não estão inteiros no período)
     const saved = new Map(snaps.map((s) => [s.period_start, s]));
     const missing = buckets.filter((b) => !(b.whole && saved.has(b.start)));
 
@@ -108,12 +113,14 @@ export const usageService = {
       live = await liveByBucket(range.fromUtc, range.toUtc, q.granularity);
     }
 
+    // 3. Monta a série: snapshot quando há, senão o número calculado agora (ou zero)
     const series: UsageBucket[] = buckets.map((b) => {
       const snap = b.whole ? saved.get(b.start) : undefined;
       return snap
         ? { bucket: b.key, source: 'snapshot', ...fromSnapshot(snap) }
         : { bucket: b.key, source: 'live', ...(live.get(b.key) ?? zero()) };
     });
+    // 4. Soma os baldes nos totais; os ativos vêm do total distinto, não da soma
     const totals = series.reduce<UsageTotals>(
       (acc, b) => ({
         newUsers: acc.newUsers + b.newUsers,

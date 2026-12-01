@@ -24,6 +24,8 @@ import { missionsService } from './gamification.missions';
 const STREAK_WINDOW_DAYS = 60;
 const DAY_MS = 86_400_000;
 
+// Recebe o XP total e devolve o nível atual, o mínimo dele e o do próximo, quanto falta e a
+// porcentagem até o próximo nível (100 no último nível).
 export function levelProgress(totalXp: number): LevelProgress {
   const current = levelFor(totalXp);
   const next = LEVELS.find((l) => l.min > totalXp) ?? null;
@@ -96,6 +98,7 @@ export function rankingRadius(value: number): number {
     : DEFAULT_RANKING_RADIUS_KM;
 }
 
+// Converte a linha do ranking (índice i) na entrada da API, com a posição i + 1.
 function toLeaderboardEntry(r: LeaderboardRow, i: number): LeaderboardEntry {
   // No ranking por categoria ou local entra quem ainda não tem linha de XP: nível inicial.
   const initial = levelFor(0);
@@ -122,6 +125,7 @@ interface BadgeStats {
   counted: Partial<Record<CountedCriterion, number>>;
 }
 
+// Lê o critério da badge (JSON em texto ou já objeto). Vazio ou JSON quebrado vira null.
 function parseCriteria(
   criteria: string | Record<string, number> | null,
 ): Record<string, number> | null {
@@ -135,6 +139,8 @@ function parseCriteria(
   }
 }
 
+// Diz se as estatísticas cumprem todos os critérios conhecidos da badge. Sem nenhum critério
+// conhecido, devolve false (a badge não sai por engano).
 function criteriaMet(c: Record<string, number> | null, stats: BadgeStats): boolean {
   if (!c) return false;
   let hasKnown = false;
@@ -158,6 +164,8 @@ function criteriaMet(c: Record<string, number> | null, stats: BadgeStats): boole
   return hasKnown;
 }
 
+// Credita `delta` XP ao usuário com o motivo e a referência. Devolve se subiu de nível e o nível.
+// Com delta 0 não grava lançamento: só garante a linha de XP.
 async function awardXp(
   userId: number,
   delta: number,
@@ -224,6 +232,8 @@ export const gamificationService = {
   evaluateBadges,
   levelProgress,
 
+  // Perfil de gamificação (GET /api/gamification/me): XP, nível, progresso, sequência de dias,
+  // posição no ranking e badges. Com readOnly (conta suspensa) não cria a linha de XP.
   async getProfile(
     userId: number,
     options: { readOnly?: boolean } = {},
@@ -264,6 +274,7 @@ export const gamificationService = {
     };
   },
 
+  // Os últimos ganhos de XP (20 por padrão) para GET /api/gamification/me/history.
   async getHistory(userId: number, limit = 20): Promise<XpEvent[]> {
     const rows = await gamificationRepository.recentEvents(userId, limit);
     return rows.map((r) => ({
@@ -374,6 +385,7 @@ export const gamificationService = {
   },
 };
 
+// Concede a badge do slug (se existir e estiver ativa), com a recompensa de XP se for nova.
 async function awardBadgeBySlug(userId: number, slug: string): Promise<void> {
   const badge = await gamificationRepository.findBadgeBySlug(slug);
   if (!badge) return;

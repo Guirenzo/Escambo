@@ -101,6 +101,8 @@ export function ColumnChart({
   const peakAt = peak > 0 ? totals.indexOf(peak) : -1;
   const n = data.length;
 
+  // Mouse ou dedo sobre o gráfico: pela posição x, acha a coluna embaixo e a marca como ativa,
+  // o que mostra a dica dela.
   function pick(e: PointerEvent<HTMLDivElement>): void {
     const box = e.currentTarget.getBoundingClientRect();
     if (box.width <= 0) return;
@@ -192,6 +194,7 @@ export function ColumnChart({
   );
 }
 
+// Total da série `k` somando todos os períodos; é o número que aparece na legenda.
 const sumAt = (data: ColumnDatum[], k: number): number =>
   data.reduce((a, d) => a + (d.values[k] ?? 0), 0);
 
@@ -254,6 +257,7 @@ export function LineChart({
   const n = points.length;
   const known = points.filter((v): v is number => v !== null);
   const top = niceMax(Math.max(target?.value ?? 0, ...known, 1));
+  // Posição em % do ponto: x é o meio da faixa do período i; y é a altura do valor v no eixo.
   const x = (i: number): number => ((i + 0.5) / n) * 100;
   const y = (v: number): number => (v / top) * 100;
   // Trechos contínuos de valores conhecidos (o SVG estica: o traço não, com non-scaling-stroke).
@@ -269,6 +273,7 @@ export function LineChart({
   });
   if (run.length > 1) runs.push(run.join(' '));
 
+  // Mouse ou dedo sobre a linha: acha o período mais perto pela posição x e mostra a dica dele.
   function pick(e: PointerEvent<HTMLDivElement>): void {
     const box = e.currentTarget.getBoundingClientRect();
     if (box.width <= 0) return;

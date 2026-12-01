@@ -8,6 +8,8 @@ import { useAgreeDropout } from '../../lib/hooks';
 import { useToast } from '../../lib/toast';
 import { canAgreeDropout } from '../profile/dropouts';
 
+// Cartão da Sala, só para o cliente de uma contratação cancelada por desistência do freelancer:
+// deixa confirmar, dentro do prazo, que a desistência foi combinada (ela deixa de contar).
 export function DropoutAgreement({
   contract: c,
   myId,
@@ -21,6 +23,7 @@ export function DropoutAgreement({
   const [confirming, setConfirming] = useState(false);
   const [now, setNow] = useState(Date.now);
   const end = c.dropout?.agreeUntil;
+  // Agenda um redesenho para quando o prazo de confirmar acabar, e o botão some sozinho.
   useEffect(() => {
     if (!end || Date.parse(end) < Date.now()) return undefined;
     const timer = setTimeout(
@@ -32,6 +35,7 @@ export function DropoutAgreement({
   const d = c.dropout;
   if (!d || c.status !== 'cancelled' || c.clientId !== myId) return null;
   const allowed = canAgreeDropout(d, Math.max(now, Date.now()));
+  // Clique em "Confirmar" no modal: chama POST /contracts/:id/dropout/agreed (useAgreeDropout).
   async function confirm(): Promise<void> {
     if (!d || !canAgreeDropout(d, Date.now())) return;
     try {

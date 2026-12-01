@@ -9,12 +9,14 @@ export type StickerGround = 'amber' | 'sky' | 'tomato' | 'lime' | 'lilac';
  * uma figurinha holográfica na luz. Só escreve duas variáveis CSS; sem ponteiro, fica parada.
  */
 export const HOLO = {
+  // Ponteiro andando sobre a figurinha: grava em --hx/--hy a posição dele (0 a 1) dentro dela.
   onPointerMove(e: PointerEvent<HTMLElement>): void {
     const el = e.currentTarget;
     const r = el.getBoundingClientRect();
     el.style.setProperty('--hx', ((e.clientX - r.left) / r.width).toFixed(3));
     el.style.setProperty('--hy', ((e.clientY - r.top) / r.height).toFixed(3));
   },
+  // Ponteiro saiu: apaga as duas variáveis e a figurinha volta a ficar parada.
   onPointerLeave(e: PointerEvent<HTMLElement>): void {
     e.currentTarget.style.removeProperty('--hx');
     e.currentTarget.style.removeProperty('--hy');

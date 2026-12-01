@@ -4,6 +4,7 @@ import { userZone } from '../auth/user-zone';
 import { ledgerPage, periodRange, type WalletPeriod } from '../wallet/wallet.period';
 import { creditsRepository, type CreditTxRow } from './credits.repository';
 
+// Converte uma linha do extrato de créditos no CreditTransaction da API.
 function toTransaction(row: CreditTxRow): CreditTransaction {
   return {
     id: row.id,

@@ -54,6 +54,7 @@ export interface ContactRow extends RowDataPacket {
 
 /** Camada de acesso a dados da tabela `users`. */
 export const authRepository = {
+  // Busca a conta pelo e-mail (login, cadastro, esqueci a senha). undefined se não existe.
   async findByEmail(email: string): Promise<UserRow | undefined> {
     const [rows] = await pool.query<UserRow[]>(
       `SELECT ${USER_COLUMNS} FROM users WHERE email = :email LIMIT 1`,
@@ -62,6 +63,7 @@ export const authRepository = {
     return rows[0];
   },
 
+  // Busca a conta pelo ulid (o id público da conta). undefined se não existe.
   async findByUlid(ulid: string): Promise<UserRow | undefined> {
     const [rows] = await pool.query<UserRow[]>(
       `SELECT ${USER_COLUMNS} FROM users WHERE ulid = :ulid LIMIT 1`,
@@ -70,6 +72,7 @@ export const authRepository = {
     return rows[0];
   },
 
+  // Busca a conta pelo id interno (chave primária). undefined se não existe.
   async findById(id: number): Promise<UserRow | undefined> {
     const [rows] = await pool.query<UserRow[]>(
       `SELECT ${USER_COLUMNS} FROM users WHERE id = :id LIMIT 1`,
@@ -78,6 +81,8 @@ export const authRepository = {
     return rows[0];
   },
 
+  // Insere a conta nova no cadastro, sempre com status 'pending_verification' (e-mail a confirmar).
+  // Recebe ulid, e-mail, hash da senha, papel e fuso. Devolve o id gerado pelo banco.
   async create(data: {
     ulid: string;
     email: string;
@@ -94,6 +99,7 @@ export const authRepository = {
     return result.insertId;
   },
 
+  // Grava o hash novo da senha (trocar senha e redefinir pelo link). Nunca recebe a senha pura.
   async updatePassword(id: number, passwordHash: string): Promise<void> {
     await pool.query<ResultSetHeader>(
       `UPDATE users SET password_hash = :passwordHash WHERE id = :id`,
@@ -219,6 +225,7 @@ export const authRepository = {
     );
   },
 
+  // Troca o papel da conta. Hoje só o authService usa, para promover uma conta a 'admin'.
   async updateRole(id: number, role: string): Promise<void> {
     await pool.query<ResultSetHeader>(`UPDATE users SET role = :role WHERE id = :id`, { id, role });
   },

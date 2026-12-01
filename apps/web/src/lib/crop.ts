@@ -18,6 +18,7 @@ export interface CropState {
   y: number;
 }
 
+// Prende o valor v entre min e max.
 const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
 
 /** Pixels de tela por pixel da foto: no zoom 1, o menor lado cabe exatamente na janela. */

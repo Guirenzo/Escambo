@@ -142,6 +142,7 @@ export function Shell() {
   useEffect(() => setMoreOpen(false), [pathname]);
   useEffect(() => {
     if (!moreOpen) return undefined;
+    // Esc fecha a folha e devolve o foco ao botão "Mais".
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return;
       setMoreOpen(false);
@@ -152,9 +153,12 @@ export function Shell() {
   }, [moreOpen]);
 
   const isAdmin = user?.role === 'admin' && user.status !== 'suspended';
+  // O item aparece no menu? Só o "Admin" é escondido, e só de quem não é admin ativo.
   const visible = (i: NavItem): boolean => !i.adminOnly || isAdmin;
+  // A tela atual é de um item do "Mais"? Então o botão "Mais" fica destacado como ativo.
   const inSecondary = SECONDARY_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
+  // Desenha um grupo do menu: o título e a lista de links (com o contador de não lidas no sino).
   const renderGroup = (g: NavGroup) => (
     <div key={g.id} className={`nav-group${g.id === 'conta' ? ' nav-group-account' : ''}`}>
       <p className="nav-group-label" id={`nav-${g.id}`}>

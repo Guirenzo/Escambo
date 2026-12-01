@@ -29,6 +29,7 @@ export function EmailCard() {
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 
+  // Atualiza o contato da conta direto no cache (sem nova leitura da API), só com o que mudou.
   function patch(change: Partial<AccountContact>): void {
     qc.setQueryData<AccountContact>(ACCOUNT_CONTACT_KEY, (c) => (c ? { ...c, ...change } : c));
   }
@@ -40,6 +41,8 @@ export function EmailCard() {
     field?.focus();
   }
 
+  // Clique em "Trocar e-mail": recusa o mesmo e-mail atual e chama POST /auth/change-email
+  // (api.changeEmail) com a senha; a troca fica pendente até abrir o link no endereço novo.
   async function submit(e: FormEvent, current: string): Promise<void> {
     e.preventDefault();
     const target = newEmail.trim();
@@ -66,6 +69,7 @@ export function EmailCard() {
     }
   }
 
+  // Botão "Cancelar troca": chama DELETE /auth/change-email e tira a troca pendente da tela.
   async function cancel(): Promise<void> {
     setCancelling(true);
     try {

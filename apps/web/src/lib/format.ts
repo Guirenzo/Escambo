@@ -6,6 +6,7 @@ import type {
   DepositMethod,
 } from '@escambo/types';
 
+// Valor em reais no formato brasileiro: 1234.5 vira "R$ 1.234,50".
 export const brl = (v: number): string =>
   v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -45,6 +46,7 @@ export function axisLabel(bucket: string, first = false): string {
   return `${bucket.slice(8, 10)}/${bucket.slice(5, 7)}`;
 }
 
+// Data de um ISO no formato brasileiro (dd/mm/aaaa), no fuso do navegador.
 export const dt = (iso: string): string => new Date(iso).toLocaleDateString('pt-BR');
 
 /**
@@ -86,6 +88,7 @@ export const displayName = (
   email: string | undefined,
 ): string => fullName?.trim().split(/\s+/)[0] || email?.split('@')[0] || '';
 
+// Dia/mês e hora:minuto de um ISO (sem o ano), no fuso do navegador.
 export const dtm = (iso: string): string =>
   new Date(iso).toLocaleString('pt-BR', {
     day: '2-digit',
@@ -96,6 +99,7 @@ export const dtm = (iso: string): string =>
 
 const DAY_MS = 86_400_000;
 
+// Soma dias a uma data, em blocos de 24 h; com número negativo, volta no tempo.
 export const addDays = (d: Date, days: number): Date => new Date(d.getTime() + days * DAY_MS);
 
 /** Valor de um <input type="date"> (AAAA-MM-DD, no fuso local). */
@@ -164,6 +168,7 @@ export function formatBytes(bytes: number): string {
   return `${mb.toLocaleString('pt-BR', { maximumFractionDigits: mb < 10 ? 1 : 0 })} MB`;
 }
 
+// Só a hora:minuto de um ISO (ex.: "14:30"), no fuso do navegador.
 export const hm = (iso: string): string =>
   new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
@@ -189,6 +194,7 @@ export const STATUS_LABEL: Record<string, string> = {
   disputed: 'Disputa',
 };
 
+// Rótulo do status da contratação; pendente com contraproposta (seq > 1) é "Em negociação".
 export const statusLabel = (c: Pick<Contract, 'status' | 'negotiation'>): string =>
   c.status === 'pending' && (c.negotiation?.seq ?? 0) > 1
     ? 'Em negociação'

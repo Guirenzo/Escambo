@@ -10,6 +10,7 @@ export const MAX_UPLOAD_BYTES = env.UPLOAD_MAX_MB * 1024 * 1024;
 const MAX_FIELDS = 5;
 const MAX_FIELD_BYTES = 4096;
 
+// Converte bytes em MB com uma casa decimal e vírgula (ex.: "2,5"), para as mensagens de erro.
 const mb = (bytes: number): string =>
   `${Math.round((bytes / 1024 / 1024) * 10) / 10}`.replace('.', ',');
 
@@ -58,6 +59,7 @@ export function singleFile(field: string, maxBytes: number = MAX_UPLOAD_BYTES): 
     // Nome de arquivo com acento chega em UTF-8 (navegadores); o padrão do busboy é latin1.
     defParamCharset: 'utf8',
   }).single(field);
+  // O middleware que a rota usa: roda o multer e troca a falha por HttpError (413, 422 ou 400).
   return (req, res, next) => {
     parse(req, res, (err: unknown) => {
       if (!err) return next();
@@ -119,16 +121,19 @@ export function fileArray(
     },
     defParamCharset: 'utf8',
   }).array(field, opts.maxCount);
+  // Cria o erro 413 'files_too_large' de quando a soma dos arquivos passa de maxTotalBytes.
   const tooLarge = (): HttpError =>
     new HttpError(413, `Os arquivos somam mais de ${mb(opts.maxTotalBytes)} MB`, 'files_too_large');
   // Fronteiras do multipart e cabeçalhos de cada parte, além dos campos de texto.
   const slack = limits.fields * limits.fieldBytes + 64 * 1024;
+  // O middleware que a rota usa: barra pelo Content-Length, roda o multer e confere a soma lida.
   return (req, res, next) => {
     const declared = Number(req.headers['content-length']);
     if (req.is('multipart/form-data') && declared > opts.maxTotalBytes + slack) {
       // O corpo é lido e descartado antes da resposta: responder no meio do envio derruba a
       // conexão, e quem enviou veria um erro de rede em vez do 413 com o motivo.
       let answered = false;
+      // Entrega o 413 uma vez só, seja qual for o evento do corpo que chegar primeiro.
       const answer = (): void => {
         if (answered) return;
         answered = true;
