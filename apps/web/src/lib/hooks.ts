@@ -32,7 +32,7 @@ import type {
   ReplySupportTicketRequest,
   AdminReplySupportTicketRequest,
   UpdateSupportTicketRequest,
-  CreateBarterRequest, 
+  CreateBarterRequest,
   CreateBoostRequest,
   CreateContentReportRequest,
   CreateContractRequest,
