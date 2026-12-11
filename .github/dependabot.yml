@@ -1,12 +1,12 @@
-# Atualizações de dependência (RFC, seção de segurança): toda semana, um PR por grupo para o npm (produção e
-# desenvolvimento) e um para as actions. Só versões menores e correções: versão maior muda API e é atualizada
+# Atualizações de dependência (RFC, seção de segurança): todo mês, no dia 1, um PR por grupo para o npm (produção e
+# desenvolvimento) e um para as actions. Mensal em vez de semanal: cada lote é revisado com calma, com o CI verde. Só versões menores e correções: versão maior muda API e é atualizada
 # de propósito, num bloco próprio. Alertas de segurança continuam chegando para qualquer versão.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 5
     ignore:
       - dependency-name: '*'
@@ -22,7 +22,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 3
     ignore:
       - dependency-name: '*'
